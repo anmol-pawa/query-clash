@@ -1002,3 +1002,10 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: `tests/recursiveMissions.test.ts` (14 tests): both dialects agree and pass, every naive query fails, five missions have a naive query that passes the visible data and fails only the hidden case (UNION dedupe, depth limit, MIN/MAX calendar bounds, missing DISTINCT, fixed 3-hop loop check); hand-checked totals (BOLT 16 / 20 hidden), a JS Dijkstra matches the shortest-path mission. lint, typecheck, 917 tests, build:pages pass. Content-only, nothing renders yet, so no screenshots. CI/deploy not checked (no Actions access here).
 - Known gap: the Oracle forms were run through the repo's transpiler on PGlite, not on a real Oracle. The missions' tables are not in the schema explorer (`tables: []`); J2c should confirm the UI shows the task text's table description sufficiently.
 - Next: J2b (chapter 14 boss art).
+
+## 2026-11-29 - J2b: chapter 14 boss art (LOOPWYRM)
+
+- Added the chapter 14 boss sprite `loopwyrm` (96×96, 17 colours): a serpent that bites its own tail, so its body is a ring (recursion feeding itself), with a small glowing graph inside and a pulse that hops node to node. idle 4f (pulse moves, scales shift, ring bobs), attack 3f (jaws open, head thrusts out of the ring), hurt 2f (> < eye, ring squashed), faint 4f (sinks and dissolves). Script `scripts/art/loopwyrm.mjs`; registered in `game/sprites/index.ts`; roster test in `tests/sprites.test.ts` now includes it.
+- Verified: lint, typecheck, 922 tests, build:pages pass. Playwright on the static export `/dev/sprites` at 1280×900 and iPhone 14: LOOPWYRM renders and animates, no console errors, no horizontal overflow; contact sheet and both screenshots reviewed. CI and deploy confirmation skipped (Actions quota note, before 2026-11-01 rule no longer applies, but no `gh` Actions access in this session; GitHub MCP only).
+- Known gap: not yet a `BossId` (J2c wiring: BossId, glyph, boss attack style, map node, biome, scene, `CHAPTERS_14`, save/sandbox caps).
+- Next: J2c (wire chapter 14 using the C1d2 / J1c checklist).

@@ -18,9 +18,10 @@ import { OPTICORE } from "./creatures/opticore";
 import { ARBORIX } from "./creatures/arborix";
 import { HYDRAX } from "./creatures/hydrax";
 import { PANEWARDEN } from "./creatures/panewarden";
+import { LOOPWYRM } from "./creatures/loopwyrm";
 
 /** Every pixel sprite in the game, shown in /dev/sprites and checked by tests. */
-export const SPRITES: readonly SpriteDef[] = [BYTEBAT, BYTEBAT_BACK, KILOBAT, KILOBAT_BACK, GIGAVERN, GIGAVERN_BACK, NULLOTH, JOINMASTER, AGGREGON, FROSTNEST, ROWREAPER, TRANSACTOR, SCHEMAFORGE, GALEFRAME, RECURSA, OPTICORE, ARBORIX, HYDRAX, PANEWARDEN];
+export const SPRITES: readonly SpriteDef[] = [BYTEBAT, BYTEBAT_BACK, KILOBAT, KILOBAT_BACK, GIGAVERN, GIGAVERN_BACK, NULLOTH, JOINMASTER, AGGREGON, FROSTNEST, ROWREAPER, TRANSACTOR, SCHEMAFORGE, GALEFRAME, RECURSA, OPTICORE, ARBORIX, HYDRAX, PANEWARDEN, LOOPWYRM];
 
 export function spriteById(id: string): SpriteDef | undefined {
   return SPRITES.find((s) => s.id === id);
