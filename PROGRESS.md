@@ -1009,3 +1009,10 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: lint, typecheck, 922 tests, build:pages pass. Playwright on the static export `/dev/sprites` at 1280×900 and iPhone 14: LOOPWYRM renders and animates, no console errors, no horizontal overflow; contact sheet and both screenshots reviewed. CI and deploy confirmation skipped (Actions quota note, before 2026-11-01 rule no longer applies, but no `gh` Actions access in this session; GitHub MCP only).
 - Known gap: not yet a `BossId` (J2c wiring: BossId, glyph, boss attack style, map node, biome, scene, `CHAPTERS_14`, save/sandbox caps).
 - Next: J2c (wire chapter 14 using the C1d2 / J1c checklist).
+
+## 2026-12-01 - J2c: chapter 14 wired in
+
+- Chapter 14 "The Fen of Recursion" is playable: `BossId` `loopwyrm` (type RECURSIVE, shared with Hydra), glyph, a 14th boss attack style `coil` (orbs spiral round the target, then a ring tightens and a slash lands), a 14th map node (30,92) and `loopfen` biome, a teal moonlit battle scene, `CHAPTERS_14` (6 recursive missions) in `CHAPTERS`, and the hard-coded caps in `lib/save.ts` and `app/sandbox/page.tsx` raised to 14. Test counts updated (querydex, sprites, types); `docs/COVERAGE.md` matrix regenerated (CTE row now 3 missions, recursive hole marked filled).
+- Verified: lint, typecheck, 928 tests, build:pages pass. Playwright on the static export (served under `/query-clash`) at 1280x800 and iPhone 14: map shows node 14, `/battle/14` intro card (phone) and fight scene (desktop) render LOOPWYRM on its platform with HP boxes and the teal scene; no console errors, no horizontal overflow. An initial node position on the river failed the overworld test and was moved.
+- Known gap: the `coil` attack was not captured mid-cast. CI/Pages status is checked after push (see below).
+- Next: J3a (plan-based grading engine for chapter 15).

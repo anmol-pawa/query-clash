@@ -11,7 +11,7 @@ expected table. Numbers are matches, not a quality score; a hit can be a passing
 | SQL coding | Aggregation, GROUP BY, HAVING, conditional aggregates | 32 | 2 | 4 |
 | SQL coding | Subqueries, EXISTS, correlated, NOT IN with NULL | 26 | 5 | 5 |
 | SQL coding | Window functions, ranking, running totals, top-N per group | 29 | 6 | 8 |
-| SQL coding | CTEs and recursive queries, hierarchies | 16 | 2 | 5 |
+| SQL coding | CTEs and recursive queries, hierarchies | 16 | 3 | 5 |
 | SQL coding | NULL semantics and three-valued logic | 39 | 9 | 4 |
 | SQL coding | Set operations (UNION, INTERSECT, EXCEPT) | 20 | 1 | 2 |
 | SQL coding | DML: INSERT/UPDATE/DELETE, upsert, MERGE, RETURNING | 33 | 7 | 5 |
@@ -53,7 +53,7 @@ expected table. Numbers are matches, not a quality score; a hit can be a passing
 
 | Hole | Why it matters | Plan |
 |---|---|---|
-| Recursive CTE / hierarchy has 2 missions | Org-chart and graph-traversal questions are a staple of SQL rounds | ROADMAP J2 (chapter 14) |
+| Recursive CTE / hierarchy had 2 missions | Org-chart and graph-traversal questions are a staple of SQL rounds | Filled by J2: chapter 14 has 6 recursive missions |
 | Reading and fixing `EXPLAIN` plans has no mission | Query-tuning rounds ask candidates to fix a slow query from its plan | ROADMAP J3 (chapter 15, plan-based grading) |
 | Window functions had only 4 missions | Frames, `LAST_VALUE` trap, `NTILE`, `LEAD`/`LAG` defaults come up constantly | Filled by J1: chapter 13 has 8 window missions |
 | Set operations had 1 chapter mission | `INTERSECT`/`EXCEPT` and `UNION` vs `UNION ALL` are common warm-ups | Filled by I2b: interview missions `iq-set-intersect-signups` and `iq-set-except-never-sold` (hidden NULL/duplicate data, naive queries tested). The matrix counts chapter missions only, so these show up in the Questions column |

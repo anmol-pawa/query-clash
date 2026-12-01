@@ -207,10 +207,10 @@ Each chapter is three or four boxes: (a) 5-6 missions with hidden edge-case data
   - [x] J1a. (done: `content/chapters/part4.ts` `WINDOW_MISSIONS`, 3 codex entries, `tests/windowMissions.test.ts`.) Missions and codex: ROWS vs RANGE vs GROUPS frames, the `LAST_VALUE` default-frame trap, moving averages, `NTILE`, `PERCENT_RANK` / `CUME_DIST`, `LEAD`/`LAG` with defaults, top-N-per-group with ties.
   - [x] J1b. (done: `scripts/art/panewarden.mjs` -> `game/sprites/creatures/panewarden.ts`, registered in `SPRITES`; not yet a `BossId`, that is J1c.) Boss art.
   - [x] J1c. (done: `BossId` panewarden, WINDOW type, `panes` attack, 13th map node/biome/scene, `CHAPTERS_13`, save and sandbox caps.) Wiring.
-- [ ] J2. Chapter 14 "Recursive CTEs and graphs".
+- [x] J2. Chapter 14 "Recursive CTEs and graphs".
   - [x] J2a. (done: `RECURSIVE_MISSIONS` in `content/chapters/part4.ts`, 4 codex entries, `tests/recursiveMissions.test.ts`; not yet in `CHAPTERS`, that is J2c.) Missions and codex: org-chart paths, bill-of-materials roll-up, cycle guards, shortest path in a small graph, date-series generation, transitive closure; Oracle `CONNECT BY` forms in the hints.
   - [x] J2b. (done: `scripts/art/loopwyrm.mjs` -> `game/sprites/creatures/loopwyrm.ts`, registered in `SPRITES`; not yet a `BossId`, that is J2c.) Boss art.
-  - [ ] J2c. Wiring.
+  - [x] J2c. (done: `BossId` loopwyrm, RECURSIVE type, `coil` attack, 14th map node/biome/scene, `CHAPTERS_14`, save and sandbox caps.) Wiring.
 - [ ] J3. Chapter 15 "Query tuning with EXPLAIN".
   - [ ] J3a. Engine: plan-based grading. `Mission` may require a plan property (an index scan on table X, no sequential scan above N rows, no sort node) checked from `EXPLAIN (FORMAT JSON)` on PGlite, over a seeded larger dataset (`Mission.setup`). Unit tests with good and bad queries.
   - [ ] J3b. Missions and codex: make a predicate sargable, add the right composite index, covering index, rewrite `OR` to `UNION ALL`, avoid a function on an indexed column, keyset pagination.

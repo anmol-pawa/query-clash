@@ -2,7 +2,7 @@ import { Container, Graphics, Sprite } from "pixi.js";
 import type { BossId } from "@/content/types";
 import { Character, RigContext } from "./rig";
 
-export type BossAttackStyle = "orbs" | "chain" | "blocks" | "shards" | "scythe" | "gear" | "quake" | "wind" | "breath" | "laser" | "roots" | "heads" | "panes";
+export type BossAttackStyle = "orbs" | "chain" | "blocks" | "shards" | "scythe" | "gear" | "quake" | "wind" | "breath" | "laser" | "roots" | "heads" | "panes" | "coil";
 
 /**
  * Bosses are drawn facing right and flipped to face the player. Each one is a
@@ -510,6 +510,7 @@ const REGISTRY: Record<BossId, new (ctx: RigContext) => Boss> = {
   arborix: Optimizer, // never drawn: the battle stage plays the pixel sprite
   hydrax: Optimizer, // likewise
   panewarden: Optimizer, // likewise
+  loopwyrm: Optimizer, // likewise
 };
 
 export function createBoss(id: BossId, ctx: RigContext): Boss {

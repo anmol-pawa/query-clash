@@ -655,6 +655,19 @@ export async function bossAttack(c: FxContext, boss: Character & { style: BossAt
       ring(c, { x: to.x, y: to.y }, { color, radius: 150, squash: 0.5, width: 10 });
       break;
     }
+    case "coil": {
+      // the serpent's loop closes: orbs spiral round the target, then a ring tightens on it
+      const jade = 0x99f6e4;
+      c.camera.shake(6, 3);
+      for (let i = 0; i < 4; i++) {
+        await projectile(c, from, { x: to.x, y: to.y + (i % 2 ? 26 : -26) }, { color: jade, size: 22, dur: 0.15, arc: i % 2 ? 60 : -60 });
+        onImpact(i, 4);
+        fx.burst(to.x, to.y, { color, count: 7, speed: 220 });
+      }
+      ring(c, { x: to.x, y: to.y }, { color, radius: 170, squash: 0.5, width: 10 });
+      await slash(c, { x: to.x, y: to.y }, { color: 0xd0fff0, angle: -0.2, size: 130 });
+      break;
+    }
     case "roots": {
       const ground = { x: from.x, y: to.y + 120 };
       const bark = 0x92643a;

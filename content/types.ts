@@ -49,7 +49,8 @@ export type BossId =
   | "optimizer"
   | "arborix"
   | "hydrax"
-  | "panewarden";
+  | "panewarden"
+  | "loopwyrm";
 
 export interface Chapter {
   n: number;

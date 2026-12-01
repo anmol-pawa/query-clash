@@ -311,3 +311,19 @@ export const CHAPTERS_13: Chapter[] = [
     missions: WINDOW_MISSIONS,
   },
 ];
+
+export const CHAPTERS_14: Chapter[] = [
+  {
+    n: 14,
+    boss: "loopwyrm",
+    bossName: "LOOPWYRM",
+    bossTitle: "Serpent of the Endless Walk",
+    title: "The Fen of Recursion",
+    topics: ["Recursive CTEs", "Bill of materials", "Cycle guards", "Shortest path", "Date series", "Transitive closure"],
+    intro:
+      "In the teal fen a serpent has swallowed its own tail, and every lap it takes starts from where the last one ended. LOOPWYRM never stops on its own. Give each walk a starting row, a step and a reason to halt, and the loop will carry you to every row that hangs below you.",
+    defeat: "LOOPWYRM releases its tail and the ring unravels. You know where a recursion starts, how it steps and when it must stop, and no hierarchy or graph can trap you now.",
+    color: "#2dd4bf",
+    missions: RECURSIVE_MISSIONS,
+  },
+];
