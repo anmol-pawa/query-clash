@@ -11,6 +11,7 @@ import { Dialect, DialectHint, detectMismatch, lintOracle } from "../dialect/lin
 import { transpileOracle } from "../dialect/oracle";
 import { splitStatements, tokenize } from "../sql/tokenize";
 import { tutor } from "./errorTutor";
+import { checkPlan, type PlanNode } from "./planRules";
 
 export type Cell = string | number | boolean | null;
 
@@ -56,6 +57,8 @@ export interface Verdict {
   /** Planner cost of the player's final SELECT vs the reference answer's. */
   cost?: { player: number; reference: number };
   plan?: string;
+  /** Plan-graded missions: what was wrong with the plan (rows were right). */
+  planProblems?: string[];
   /** Set when the visible data matched but the hidden test case did not. */
   hidden?: { expected: ResultSet | null; actual: ResultSet | null };
 }
@@ -183,15 +186,32 @@ export async function runScript(db: Db, sql: string, dialect: Dialect): Promise<
 }
 
 /** Run a mission attempt from a clean database: setup, player SQL, then the check query. */
-async function runMission(db: Db, m: Mission, sql: string, dialect: Dialect): Promise<{ run: RunResult; observed: ResultSet | null }> {
+async function runMission(db: Db, m: Mission, sql: string, dialect: Dialect): Promise<{ run: RunResult; observed: ResultSet | null; planTree?: PlanNode; planText?: string }> {
   await ensureClean(db);
   if (m.setup) {
     dirty = true;
     await db.exec(m.setup);
+    if (m.plan) await db.exec("ANALYZE");
   }
   const run = await runScript(db, sql, dialect);
   if (!run.ok) return { run, observed: null };
   let observed = run.result;
+  let planTree: PlanNode | undefined;
+  let planText: string | undefined;
+  if (m.plan) {
+    const target = m.plan.query ?? splitStatements(run.executed).at(-1);
+    if (target) {
+      try {
+        await db.exec("ANALYZE");
+        const j = await db.query<{ "QUERY PLAN": { Plan: PlanNode }[] }>(`EXPLAIN (FORMAT JSON) ${target}`);
+        planTree = j.rows[0]["QUERY PLAN"][0].Plan;
+        const t = await db.query<{ "QUERY PLAN": string }>(`EXPLAIN ${target}`);
+        planText = t.rows.map((r) => r["QUERY PLAN"]).join("\n");
+      } catch {
+        /* the player's last statement is not explainable (e.g. DDL only): no plan, graded as a miss below */
+      }
+    }
+  }
   if (m.check) {
     dirty = true;
     try {
@@ -208,7 +228,7 @@ async function runMission(db: Db, m: Mission, sql: string, dialect: Dialect): Pr
       /* ignore */
     }
   }
-  return { run, observed };
+  return { run, observed, planTree, planText };
 }
 
 const expectedCache = new Map<string, ResultSet | null>();
@@ -255,10 +275,16 @@ async function hiddenCase(db: Db, m: Mission, executed: string, dialect: Dialect
 
 export async function evaluate(db: Db, m: Mission, sql: string, dialect: Dialect): Promise<Verdict> {
   const expected = await expectedFor(db, m, dialect);
-  const { run, observed } = await runMission(db, m, sql, dialect);
+  const { run, observed, planTree, planText } = await runMission(db, m, sql, dialect);
   if (!run.ok) return { run, correct: false, expected: expected ?? undefined };
 
   const cmp = compareResults(expected, observed, !!m.ordered);
+  if (cmp.ok && m.plan) {
+    const pv = planTree ? checkPlan(planTree, m.plan) : { ok: false, problems: ["There is no query plan to inspect: end your script with the SELECT the task asks for."] };
+    if (!pv.ok) {
+      return { run, correct: false, reason: `Right rows, wrong plan. ${m.plan.why} ${pv.problems.join(" ")}`, expected: expected ?? undefined, plan: planText, planProblems: pv.problems };
+    }
+  }
   if (cmp.ok && m.hidden && !m.check) {
     const h = await hiddenCase(db, m, run.executed, dialect);
     if (!h.ok) return { run, correct: false, reason: h.reason, expected: expected ?? undefined, hidden: { expected: h.expected, actual: h.actual } };

@@ -1016,3 +1016,10 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: lint, typecheck, 928 tests, build:pages pass. Playwright on the static export (served under `/query-clash`) at 1280x800 and iPhone 14: map shows node 14, `/battle/14` intro card (phone) and fight scene (desktop) render LOOPWYRM on its platform with HP boxes and the teal scene; no console errors, no horizontal overflow. An initial node position on the river failed the overworld test and was moved.
 - Known gap: the `coil` attack was not captured mid-cast. CI/Pages status is checked after push (see below).
 - Next: J3a (plan-based grading engine for chapter 15).
+
+## 2026-12-02 - J3a: plan-based grading engine
+
+- `Mission.plan?: PlanRule` (`content/types.ts`): after the rows match, the `EXPLAIN (FORMAT JSON)` plan, taken in the state the player left the database in (e.g. after `CREATE INDEX`), must satisfy `forbid` / `require` node patterns (node type, relation, index name) and an optional `maxCost`. Pure checker in `lib/db/planRules.ts` (`checkPlan`, `INDEX_SCANS`, `SEQ_SCAN`); `lib/db/engine.ts` runs `ANALYZE` after plan-mission setup, explains the final statement (or `plan.query`), and returns `Right rows, wrong plan. <why> <problems>` plus `planProblems` and the plan text in the Verdict (the existing verdict UI shows `reason` and `plan`).
+- Verified: `tests/planGrading.test.ts` (9 tests): pure matching, and on PGlite with a seeded 20 000-row table the reference (index then select) passes, the same rows without an index fail on `Seq Scan`, wrong rows are not blamed on the plan, DDL-only scripts fail, `plan.query` works, state resets between attempts. lint, typecheck, full test suite, build:pages pass. Engine-only, no UI change, so no screenshots. CI and deploy confirmation not checked (no Actions access in this session).
+- Known gap: the plan relies on planner choices at 20 000 rows; J3b missions should pin sizes well clear of the seq/index crossover and test both directions.
+- Next: J3b (chapter 15 missions and codex using `Mission.plan`).

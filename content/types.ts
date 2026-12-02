@@ -1,4 +1,5 @@
 import type { Dialect } from "@/lib/dialect/lint";
+import type { PlanRule } from "@/lib/db/planRules";
 
 export type { Dialect };
 
@@ -22,6 +23,11 @@ export interface Mission {
    * visible data must also match the reference on this data, otherwise it is hard-coded or too naive.
    */
   hidden?: string;
+  /**
+   * Plan-based grading: after the rows match, the planner's `EXPLAIN (FORMAT JSON)` plan (taken in the state the
+   * player left the database in, e.g. after `CREATE INDEX`) must also satisfy this rule. Use with a larger seeded `setup`.
+   */
+  plan?: PlanRule;
   /** Row order matters (the task asks for ORDER BY). */
   ordered?: boolean;
   /** Progressive hints: concept → structure → near-answer. */

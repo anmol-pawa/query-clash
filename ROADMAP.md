@@ -212,7 +212,7 @@ Each chapter is three or four boxes: (a) 5-6 missions with hidden edge-case data
   - [x] J2b. (done: `scripts/art/loopwyrm.mjs` -> `game/sprites/creatures/loopwyrm.ts`, registered in `SPRITES`; not yet a `BossId`, that is J2c.) Boss art.
   - [x] J2c. (done: `BossId` loopwyrm, RECURSIVE type, `coil` attack, 14th map node/biome/scene, `CHAPTERS_14`, save and sandbox caps.) Wiring.
 - [ ] J3. Chapter 15 "Query tuning with EXPLAIN".
-  - [ ] J3a. Engine: plan-based grading. `Mission` may require a plan property (an index scan on table X, no sequential scan above N rows, no sort node) checked from `EXPLAIN (FORMAT JSON)` on PGlite, over a seeded larger dataset (`Mission.setup`). Unit tests with good and bad queries.
+  - [x] J3a. (done: `Mission.plan` + `lib/db/planRules.ts`, engine grading, `tests/planGrading.test.ts`.) Engine: plan-based grading. `Mission` may require a plan property (an index scan on table X, no sequential scan above N rows, no sort node) checked from `EXPLAIN (FORMAT JSON)` on PGlite, over a seeded larger dataset (`Mission.setup`). Unit tests with good and bad queries.
   - [ ] J3b. Missions and codex: make a predicate sargable, add the right composite index, covering index, rewrite `OR` to `UNION ALL`, avoid a function on an indexed column, keyset pagination.
   - [ ] J3c. Boss art.
   - [ ] J3d. Wiring.
