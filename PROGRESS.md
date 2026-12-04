@@ -1031,3 +1031,11 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: `tests/tuningMissions.test.ts` (16 tests): reference passes in both dialects (the Oracle form is the same statement run through the repo's transpiler on PGlite, not a real Oracle), every naive query fails with plan problems rather than wrong rows, hidden rows behave, `BETWEEN` on a timestamp column and a bare `ts <` cursor fail on rows. lint, typecheck, 952 tests, build:pages pass. Content-only, nothing renders yet, so no screenshots. CI/Pages not checked: no Actions access in this session (pushed to the session branch only, not `main`).
 - Known gap: the covering-index mission (`Index Only Scan`) was dropped: after `CREATE TABLE AS` the visibility map is empty and the planner chose a bitmap scan. It needs a setup path that can run `VACUUM`. Plans are PostgreSQL's only; Oracle's optimizer is not modelled.
 - Next: J3c (chapter 15 boss art).
+
+## 2026-12-04 - J3c: chapter 15 boss art (COSTARAB)
+
+- Hygiene: merged the leftover side branch `claude/focused-cerf-01pwbg` (J3b, chapter 15 tuning missions and codex) into main first; 952 tests passed on the merge.
+- Added the chapter 15 boss sprite `costarab` (96×96, 17 colours): a bronze scarab with a horn and snapping mandibles whose shell carries a glowing query plan, a tree of six cost nodes with a pulse that walks from the root to the leaves. idle 4f (pulse walks the tree, legs shuffle, body bobs), attack 3f (mandibles open, body lunges), hurt 2f (> < eyes, shell squashed), faint 4f (sinks and dissolves). Script `scripts/art/costarab.mjs`; registered in `game/sprites/index.ts`; roster test in `tests/sprites.test.ts` includes it.
+- Verified: lint, typecheck, full test suite, build:pages pass. Playwright on the static export `/dev/sprites` at 1280×900 and iPhone 14: COSTARAB renders and animates, no console errors, no horizontal overflow; contact sheet and the phone screenshot reviewed.
+- Known gap: not yet a `BossId` (J3d: BossId, glyph, boss attack style, map node, biome, scene, `CHAPTERS_15`, save/sandbox caps). Legs are simple chevrons; could take more detail later.
+- Next: J3d (wire chapter 15 using the J2c checklist).
