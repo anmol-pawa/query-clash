@@ -15,7 +15,7 @@ expected table. Numbers are matches, not a quality score; a hit can be a passing
 | SQL coding | NULL semantics and three-valued logic | 39 | 9 | 4 |
 | SQL coding | Set operations (UNION, INTERSECT, EXCEPT) | 20 | 1 | 2 |
 | SQL coding | DML: INSERT/UPDATE/DELETE, upsert, MERGE, RETURNING | 33 | 7 | 5 |
-| SQL coding | Dedupe, gaps and islands, pagination, pivoting | 31 | 4 | 4 |
+| SQL coding | Dedupe, gaps and islands, pagination, pivoting | 31 | 4 | 5 |
 | SQL coding | Dates, strings, JSON functions | 36 | 6 | 7 |
 | Schema design | ER modelling and mapping to tables | 28 | 1 | 2 |
 | Schema design | Functional dependencies, normal forms, decomposition | 36 | 0 | 1 |

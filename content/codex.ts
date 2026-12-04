@@ -1009,6 +1009,46 @@ export const CODEX: CodexEntry[] = [
     ],
     quiz: { q: "A needs B and C, B needs D, C needs D. How many times does the pair (A, D) appear before DISTINCT?", options: ["0", "1", "3", "2"], answer: 3, why: "One path goes through B and one through C, and the recursion emits a row per path. DISTINCT collapses them to one pair." },
   },
+  /* ------------------------------------------------- Query tuning, depth */
+  {
+    id: "keyset-pagination",
+    title: "Keyset (seek) pagination",
+    category: "Performance",
+    definition:
+      "OFFSET pagination makes the database produce and throw away every skipped row, so page 5 000 costs 5 000 pages of work and can shift when rows are inserted. Keyset pagination remembers the sort key of the last row shown and asks for the rows after it, so every page costs the same and an index on the sort key serves it directly.",
+    syntax: {
+      postgres: "-- index: CREATE INDEX feed_ts_id ON feed (ts DESC, id DESC);\nSELECT id, ts FROM feed\nWHERE (ts, id) < (TIMESTAMP '2026-01-03 07:33:00', 10001)\nORDER BY ts DESC, id DESC\nLIMIT 20;",
+      oracle: "SELECT id, ts FROM feed\nWHERE ts < TIMESTAMP '2026-01-03 07:33:00'\n   OR (ts = TIMESTAMP '2026-01-03 07:33:00' AND id < 10001)\nORDER BY ts DESC, id DESC\nFETCH FIRST 20 ROWS ONLY;",
+    },
+    enterprise: "Infinite-scroll feeds, activity logs, export jobs that walk a big table in batches and API cursors. It is the standard answer to 'your list endpoint gets slower the further you page'.",
+    pitfalls: [
+      "The sort key must be unique, or ties are skipped or repeated. Add the primary key as a tie-breaker, in the index and in ORDER BY.",
+      "Every column in the seek condition must sort in the same direction as ORDER BY. Mixed directions need the expanded OR form and a matching index.",
+      "You cannot jump to 'page 400' directly. Keyset suits next/previous navigation, not random page numbers.",
+    ],
+    dialectNotes:
+      "As of December 2026: PostgreSQL accepts the row comparison (a, b) < (x, y) and can use a matching index for it. Oracle does not support row-value inequality, so write the expanded OR form, which is correct on both.",
+    quiz: { q: "Why add `id` to a keyset on `ts`?", options: ["To make the query shorter", "Because ts values can repeat and ties would be skipped", "Because Oracle requires it", "To avoid using an index"], answer: 1, why: "Rows with the same ts as the cursor would be skipped by `ts <`; the id tie-breaker gives a total order." },
+  },
+  {
+    id: "or-and-indexes",
+    title: "OR conditions and indexes",
+    category: "Performance",
+    definition:
+      "A B-tree index on (a, b) is sorted by a first, so it can seek to a = 7 but not to b = 7: for that it can only read the whole index. A query with `a = 7 OR b = 7` therefore needs a separate index for each side. PostgreSQL then combines the two index results with a bitmap OR; the same result can be written as two queries joined with UNION.",
+    syntax: {
+      postgres: "CREATE INDEX t_a ON tickets (assignee);\nCREATE INDEX t_b ON tickets (reporter);\nEXPLAIN SELECT id FROM tickets WHERE assignee = 7 OR reporter = 7;\n-- BitmapOr over two Bitmap Index Scans",
+      oracle: "CREATE INDEX t_a ON tickets (assignee);\nCREATE INDEX t_b ON tickets (reporter);\nSELECT id FROM tickets WHERE assignee = 7 OR reporter = 7;\n-- Oracle may expand the OR into a concatenation of two index scans",
+    },
+    enterprise: "'Mine or shared with me', 'sender or recipient', 'owner or assignee' screens. The first index you build for such a screen covers only one side, and the other side silently reads the whole table.",
+    pitfalls: [
+      "A composite index (a, b) cannot seek on b alone (PostgreSQL may still scan the entire index, which is far slower than a seek). Check the column order against every predicate.",
+      "UNION removes duplicates and sorts; if the sides cannot overlap, UNION ALL is cheaper. If they can (assignee = reporter = 7), UNION ALL double counts.",
+      "Plans depend on table size and statistics. On a tiny table the planner correctly prefers a sequential scan, so always test on realistic row counts.",
+    ],
+    dialectNotes: "As of December 2026: PostgreSQL combines indexes with BitmapOr; Oracle's optimizer can use OR-expansion or index combination. The missions grade the PostgreSQL plan only.",
+    quiz: { q: "A table has one index on (assignee, reporter). Which filter can it NOT use to find rows quickly?", options: ["assignee = 7", "assignee = 7 AND reporter = 9", "reporter = 7", "assignee = 7 AND reporter > 3"], answer: 2, why: "The index is ordered by assignee first, so a lookup on reporter alone has no starting point." },
+  },
 ];
 
 export function codexById(id: string): CodexEntry | undefined {

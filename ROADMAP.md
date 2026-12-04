@@ -213,7 +213,7 @@ Each chapter is three or four boxes: (a) 5-6 missions with hidden edge-case data
   - [x] J2c. (done: `BossId` loopwyrm, RECURSIVE type, `coil` attack, 14th map node/biome/scene, `CHAPTERS_14`, save and sandbox caps.) Wiring.
 - [ ] J3. Chapter 15 "Query tuning with EXPLAIN".
   - [x] J3a. (done: `Mission.plan` + `lib/db/planRules.ts`, engine grading, `tests/planGrading.test.ts`.) Engine: plan-based grading. `Mission` may require a plan property (an index scan on table X, no sequential scan above N rows, no sort node) checked from `EXPLAIN (FORMAT JSON)` on PGlite, over a seeded larger dataset (`Mission.setup`). Unit tests with good and bad queries.
-  - [ ] J3b. Missions and codex: make a predicate sargable, add the right composite index, covering index, rewrite `OR` to `UNION ALL`, avoid a function on an indexed column, keyset pagination.
+  - [x] J3b. (done: `content/chapters/tuning.ts` `TUNING_MISSIONS` (5, plan-graded) + `TUNING_NAIVE`, codex `keyset-pagination` and `or-and-indexes`, `tests/tuningMissions.test.ts`; not yet in `CHAPTERS`, that is J3d. The covering-index mission was dropped: after setup the visibility map is empty so PostgreSQL will not pick an `Index Only Scan` reliably. Needs a VACUUM-capable setup path.) Missions and codex: make a predicate sargable, add the right composite index, covering index, rewrite `OR` to `UNION ALL`, avoid a function on an indexed column, keyset pagination.
   - [ ] J3c. Boss art.
   - [ ] J3d. Wiring.
 - [ ] J4. Chapter 16 "Writes, integrity and transactions in SQL".
