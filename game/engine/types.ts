@@ -59,6 +59,7 @@ export const BOSS_TYPE: Record<BossId, SqlType> = {
   hydrax: "subquery",
   panewarden: "window",
   loopwyrm: "recursive",
+  costarab: "index",
 };
 
 export interface Matchup {

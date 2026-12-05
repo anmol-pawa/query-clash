@@ -668,6 +668,20 @@ export async function bossAttack(c: FxContext, boss: Character & { style: BossAt
       await slash(c, { x: to.x, y: to.y }, { color: 0xd0fff0, angle: -0.2, size: 130 });
       break;
     }
+    case "scan": {
+      // the scarab's plan runs: a seq-scan sweep crosses the target row by row, then a cost-weighted slam lands
+      const amber = 0xfde68a;
+      c.camera.shake(7, 3);
+      for (let i = 0; i < 4; i++) {
+        const dy = (i - 1.5) * 24;
+        await projectile(c, { x: from.x, y: from.y + dy }, { x: to.x, y: to.y + dy }, { color: amber, size: 18, dur: 0.12, arc: 0 });
+        onImpact(i, 4);
+        fx.burst(to.x, to.y + dy, { color, count: 6, speed: 220 });
+      }
+      ring(c, { x: to.x, y: to.y }, { color, radius: 160, squash: 0.5, width: 10 });
+      await slash(c, { x: to.x, y: to.y }, { color: 0xfff3c4, angle: 0.3, size: 140 });
+      break;
+    }
     case "roots": {
       const ground = { x: from.x, y: to.y + 120 };
       const bark = 0x92643a;

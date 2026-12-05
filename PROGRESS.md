@@ -1039,3 +1039,10 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: lint, typecheck, full test suite, build:pages pass. Playwright on the static export `/dev/sprites` at 1280×900 and iPhone 14: COSTARAB renders and animates, no console errors, no horizontal overflow; contact sheet and the phone screenshot reviewed.
 - Known gap: not yet a `BossId` (J3d: BossId, glyph, boss attack style, map node, biome, scene, `CHAPTERS_15`, save/sandbox caps). Legs are simple chevrons; could take more detail later.
 - Next: J3d (wire chapter 15 using the J2c checklist).
+
+## 2026-12-05 - J3d: chapter 15 wired in (COSTARAB)
+
+- Chapter 15 "The Cost Works" is playable: `BossId` `costarab` (INDEX type, shared with the Optimizer and Arborix), glyph, a 15th boss attack style `scan` (sweeping scan bolts row by row, then a ring and a slash), a 15th map node (6,17) with a `costworks` amber biome and a dusk-amber battle scene, `CHAPTERS_15` (the 5 plan-graded tuning missions) in `CHAPTERS`, and the hard-coded caps in `lib/save.ts` and `app/sandbox/page.tsx` raised to 15. Test counts updated; `docs/COVERAGE.md` regenerated (EXPLAIN-plans hole marked filled).
+- Bug found by the wiring: the generic mission-integrity test showed `c15-composite` returned **zero rows** (user 77 never had a `click` event with `kind` derived from `g * 13 % 5`), so the plan-graded test had been passing on an empty result. Fixed the setup (`kind` now from `g / 7 % 5`) and added a non-empty-reference assertion to `tests/tuningMissions.test.ts`.
+- Verified: lint, typecheck, 962 tests, build:pages pass. Playwright on the static export at 1280x800 and iPhone 14: map shows node 15 (first placements at the bottom edge and top edge were clipped and moved), `/battle/15` intro (desktop and phone) and the fight scene render COSTARAB on its platform with HP boxes and the amber dusk scene; no console errors, no horizontal overflow. The `scan` attack was not captured mid-cast. CI/Pages confirmation is checked after push.
+- Next: J4a (chapter 16 missions: upsert, RETURNING, SKIP LOCKED queue claim, partial unique index).

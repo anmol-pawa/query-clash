@@ -30,6 +30,8 @@ describe("chapter 15 tuning missions", () => {
   for (const m of TUNING_MISSIONS) {
     it(`${m.id}: both dialects pass, the naive query fails on the plan`, async () => {
       expect(() => lintOracle(m.solution.oracle)).not.toThrow();
+      const ref = await expectedFor(db, m, "postgres");
+      expect(ref?.rows.length ?? 0, `${m.id}: the reference must return rows`).toBeGreaterThan(0);
       expect((await evaluate(db, m, m.solution.postgres, "postgres")).reason).toBeUndefined();
       expect((await evaluate(db, m, m.solution.oracle, "oracle")).correct).toBe(true);
       const bad = await evaluate(db, m, TUNING_NAIVE[m.id], "postgres");

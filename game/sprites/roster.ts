@@ -34,6 +34,7 @@ export const BOSS_SPRITE: Readonly<Record<BossId, string>> = {
   hydrax: "hydrax",
   panewarden: "panewarden",
   loopwyrm: "loopwyrm",
+  costarab: "costarab",
 };
 
 export function bossSprite(id: BossId): SpriteDef {
@@ -68,4 +69,5 @@ export const BOSS_STYLE: Readonly<Record<BossId, { style: BossAttackStyle; color
   hydrax: { style: "heads", color: 0x14b8a6 },
   panewarden: { style: "panes", color: 0xf59e0b },
   loopwyrm: { style: "coil", color: 0x2dd4bf },
+  costarab: { style: "scan", color: 0xf59e0b },
 };

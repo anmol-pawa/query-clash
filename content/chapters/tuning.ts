@@ -1,4 +1,4 @@
-import type { Mission } from "../types";
+import type { Chapter, Mission } from "../types";
 import { INDEX_SCANS, SEQ_SCAN } from "@/lib/db/planRules";
 
 const same = (sql: string) => ({ postgres: sql, oracle: sql });
@@ -44,7 +44,7 @@ export const TUNING_MISSIONS: Mission[] = [
     taunt: "One index on the user, and I still sort every click you own. Column order is everything.",
     task: "The table `events(id, user_id, kind, ts)` has 40 000 rows and only a primary key. The feed screen shows the **20 most recent `'click'` events of user 77**: return `id` and `ts`, newest first. Create the index that lets PostgreSQL answer this by walking the index in order, then write the query. The plan must have **no `Sort` and no `Seq Scan`**.",
     setup:
-      "CREATE TABLE events AS SELECT g AS id, (g * 7919) % 200 AS user_id, (ARRAY['click','view','buy','scroll','share'])[1 + (g * 13) % 5] AS kind, TIMESTAMP '2026-01-01 00:00:00' + (g || ' minutes')::interval AS ts FROM generate_series(1, 40000) g;\nALTER TABLE events ADD PRIMARY KEY (id);",
+      "CREATE TABLE events AS SELECT g AS id, (g * 7919) % 200 AS user_id, (ARRAY['click','view','buy','scroll','share'])[1 + (g / 7) % 5] AS kind, TIMESTAMP '2026-01-01 00:00:00' + (g || ' minutes')::interval AS ts FROM generate_series(1, 40000) g;\nALTER TABLE events ADD PRIMARY KEY (id);",
     solution: same(
       "CREATE INDEX events_user_kind_ts ON events (user_id, kind, ts);\nSELECT id, ts FROM events WHERE user_id = 77 AND kind = 'click' ORDER BY ts DESC FETCH FIRST 20 ROWS ONLY",
     ),
@@ -153,3 +153,19 @@ export const TUNING_NAIVE: Record<string, string> = {
   "c15-keyset":
     "SELECT id, ts FROM feed ORDER BY ts DESC, id DESC OFFSET 20000 LIMIT 20",
 };
+
+export const CHAPTERS_15: Chapter[] = [
+  {
+    n: 15,
+    boss: "costarab",
+    bossName: "COSTARAB",
+    bossTitle: "Scarab of the Cost Ledger",
+    title: "The Cost Works",
+    topics: ["EXPLAIN plans", "Sargable predicates", "Composite index order", "Expression indexes", "OR and indexes", "Keyset pagination"],
+    intro:
+      "Deep in the amber foundry a bronze scarab keeps a ledger of what every query costs, and it carries the plan on its shell. COSTARAB does not care what your query returns. It reads how the answer was found. Right rows by a slow road will not pass: shape the predicate, build the index, and show it a cheaper plan.",
+    defeat: "COSTARAB folds its mandibles and the ledger on its shell goes quiet. You can read a plan, spot the sequential scan that should not be there, and make the planner take the short road.",
+    color: "#f59e0b",
+    missions: TUNING_MISSIONS,
+  },
+];
