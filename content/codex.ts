@@ -1049,6 +1049,119 @@ export const CODEX: CodexEntry[] = [
     dialectNotes: "As of December 2026: PostgreSQL combines indexes with BitmapOr; Oracle's optimizer can use OR-expansion or index combination. The missions grade the PostgreSQL plan only.",
     quiz: { q: "A table has one index on (assignee, reporter). Which filter can it NOT use to find rows quickly?", options: ["assignee = 7", "assignee = 7 AND reporter = 9", "reporter = 7", "assignee = 7 AND reporter > 3"], answer: 2, why: "The index is ordered by assignee first, so a lookup on reporter alone has no starting point." },
   },
+  /* ------------------------------------------------- Writes and integrity, depth */
+  {
+    id: "upsert-counter",
+    title: "Upsert that adds (counters)",
+    category: "DML",
+    definition:
+      "An upsert that only inserts-or-overwrites loses information when the row exists: a counter must be increased by the new amount, not replaced. The update branch of an upsert can read both the stored row and the proposed row, so `views = views + new` is a single atomic step that two concurrent writers cannot interleave into a lost update.",
+    syntax: {
+      postgres: "INSERT INTO page_views (page, views) VALUES ('home', 3)\nON CONFLICT (page) DO UPDATE SET views = page_views.views + EXCLUDED.views;",
+      oracle: "MERGE INTO page_views p\nUSING (SELECT 'home' AS page, 3 AS views FROM dual) s ON (p.page = s.page)\nWHEN MATCHED THEN UPDATE SET p.views = p.views + s.views\nWHEN NOT MATCHED THEN INSERT (page, views) VALUES (s.page, s.views);",
+    },
+    enterprise: "Hit counters, inventory deltas, rate-limit buckets and daily rollups are all 'add to this key, creating it if needed'. Doing it as read, add in the app, write back is the classic lost-update bug.",
+    pitfalls: [
+      "`DO NOTHING` drops the batch silently for existing keys. `SET views = EXCLUDED.views` overwrites instead of adding.",
+      "Within one statement the same key twice in the batch makes `ON CONFLICT DO UPDATE` fail ('cannot affect row a second time'): aggregate the batch by key first.",
+      "Under concurrent MERGE on PostgreSQL, a conflicting insert can still raise a unique violation: ON CONFLICT is the safer upsert there.",
+    ],
+    dialectNotes: "As of December 2026: PostgreSQL has had ON CONFLICT since 9.5 and MERGE since 15; Oracle uses MERGE.",
+    quiz: { q: "In `ON CONFLICT (page) DO UPDATE SET views = page_views.views + EXCLUDED.views`, what is EXCLUDED.views?", options: ["The value already stored", "The value proposed by the INSERT", "The sum of both", "Always NULL"], answer: 1, why: "EXCLUDED is the row the INSERT tried to add; the table name refers to the stored row." },
+  },
+  {
+    id: "returning-cte",
+    title: "RETURNING and data-modifying CTEs",
+    category: "DML",
+    definition:
+      "In PostgreSQL, INSERT, UPDATE and DELETE can end with RETURNING to hand back the rows they changed, and a `WITH` clause may contain such a statement, feeding its rows into the next one. That makes 'move rows from table A to table B' a single statement that cannot copy without deleting.",
+    syntax: {
+      postgres: "WITH gone AS (\n  DELETE FROM support_tickets WHERE status = 'closed' RETURNING id, status\n)\nINSERT INTO ticket_archive SELECT id, status FROM gone;",
+      oracle: "-- no data-modifying WITH, no RETURNING in plain SQL (only RETURNING ... INTO in PL/SQL)\nINSERT INTO ticket_archive SELECT id, status FROM support_tickets WHERE status = 'closed';\nDELETE FROM support_tickets WHERE status = 'closed';\nCOMMIT;",
+    },
+    enterprise: "Archiving, job-queue hand-off, 'insert and give me the generated id' and audit trails. The one-statement form removes the window in which a row exists in both places or neither.",
+    pitfalls: [
+      "Without RETURNING you often need a second query to learn the generated ids, and a race can mix up rows.",
+      "In Oracle the two statements must share one transaction, otherwise a crash between them duplicates or loses rows.",
+    ],
+    dialectNotes: "As of December 2026: PostgreSQL 17 added RETURNING to MERGE and PostgreSQL 18 lets RETURNING reference OLD and NEW values.",
+    quiz: { q: "Why does moving rows with INSERT … SELECT followed by DELETE need a transaction?", options: ["DELETE is slow", "A crash or error in between leaves rows in both tables or lost", "INSERT locks the table forever", "It does not"], answer: 1, why: "The two statements are separate: only a transaction makes the pair atomic." },
+  },
+  {
+    id: "update-join",
+    title: "Updating from another table",
+    category: "DML",
+    definition:
+      "To set a column from another table you correlate a lookup on the key. The trap is the rows with no match: a scalar subquery returns NULL for them, so an update without a WHERE touches every row and nulls out (or violates NOT NULL on) the unmatched ones. Restrict the update to rows that have a match.",
+    syntax: {
+      postgres: "UPDATE catalog c SET price = u.new_price\nFROM price_updates u WHERE u.sku = c.sku;",
+      oracle: "UPDATE catalog c\nSET price = (SELECT u.new_price FROM price_updates u WHERE u.sku = c.sku)\nWHERE EXISTS (SELECT 1 FROM price_updates u WHERE u.sku = c.sku);",
+    },
+    enterprise: "Price and address patches, back-fills after a migration, applying a supplier file. Run the matching SELECT first and compare its row count with the UPDATE's.",
+    pitfalls: [
+      "A missing WHERE EXISTS turns 'update the matches' into 'update everything, set the rest to NULL'.",
+      "If the lookup table has two rows for one key, `UPDATE … FROM` picks one of them arbitrarily and a scalar subquery errors out.",
+    ],
+    dialectNotes: "As of December 2026: the correlated form with WHERE EXISTS runs on both; `UPDATE … FROM` is PostgreSQL-specific (SQL Server has it too), Oracle uses MERGE or the correlated form.",
+    quiz: { q: "`UPDATE t SET x = (SELECT y FROM s WHERE s.k = t.k)` with no WHERE. A t row has no match in s. What is its new x?", options: ["Unchanged", "NULL", "0", "The statement is rejected"], answer: 1, why: "A scalar subquery with no rows evaluates to NULL, and the update assigns it." },
+  },
+  {
+    id: "skip-locked-queue",
+    title: "A queue in a table: SKIP LOCKED",
+    category: "Transactions",
+    definition:
+      "To let many workers pull jobs from one table, select the next rows with `FOR UPDATE SKIP LOCKED`: the rows are locked as they are read, and a worker that meets a row another transaction already locked skips it instead of waiting. Each job goes to exactly one worker and no worker blocks another.",
+    syntax: {
+      postgres: "UPDATE jobs SET state = 'running', worker = 'w1'\nWHERE id IN (\n  SELECT id FROM jobs WHERE state = 'queued'\n  ORDER BY priority DESC, id\n  LIMIT 3 FOR UPDATE SKIP LOCKED\n)\nRETURNING id;",
+      oracle: "-- Oracle also has FOR UPDATE SKIP LOCKED; combining it with a row limit is restricted,\n-- so the usual form fetches in a PL/SQL cursor loop. Check the restrictions for your version.\nSELECT id FROM jobs WHERE state = 'queued' ORDER BY priority DESC, id FOR UPDATE SKIP LOCKED;",
+    },
+    enterprise: "Postgres-as-a-queue (background jobs, outbox publishers, email senders) avoids a separate broker for moderate volumes. The claim and the state change commit together, so a crashed worker's locks release and the rows return to the queue.",
+    pitfalls: [
+      "Without SKIP LOCKED, concurrent workers either claim the same rows or wait in line behind each other.",
+      "SKIP LOCKED gives an inconsistent view by design: it is for queues, not for reports that need every row.",
+      "Keep the claim transaction short and make jobs idempotent: a worker can still crash after doing the work but before commit.",
+    ],
+    dialectNotes: "As of December 2026: PostgreSQL has had SKIP LOCKED since 9.5. This chapter's grader runs a single session, so it checks the rows claimed, not the concurrency; the Oracle form was not run on Oracle.",
+    quiz: { q: "Two workers run the same claim statement at once. What does SKIP LOCKED change?", options: ["The second worker waits for the first to commit", "The second worker skips rows the first has locked and takes others", "Both claim the same rows", "The second worker's statement fails"], answer: 1, why: "SKIP LOCKED ignores rows locked by other transactions, so claims do not overlap and nobody waits." },
+  },
+  {
+    id: "partial-unique-index",
+    title: "Partial unique index (soft deletes)",
+    category: "DDL",
+    definition:
+      "A unique index with a WHERE clause only indexes, and so only checks, the rows that satisfy it. With soft deletes, `UNIQUE (email) WHERE deleted_at IS NULL` forbids two live accounts with one email but lets a deleted account's address be used again.",
+    syntax: {
+      postgres: "CREATE UNIQUE INDEX members_live_email\n  ON members (email) WHERE deleted_at IS NULL;",
+      oracle: "-- no partial indexes: entries whose every column is NULL are not indexed, so index an expression that is NULL for deleted rows\nCREATE UNIQUE INDEX members_live_email\n  ON members (NULLIF(email, CASE WHEN deleted_at IS NULL THEN NULL ELSE email END));",
+    },
+    enterprise: "One active subscription per user, one primary address, unique names among non-archived items. The rule lives in the database, so no race in the application can break it.",
+    pitfalls: [
+      "A plain UNIQUE on a soft-deleted table blocks re-registration; dropping the constraint instead loses the guarantee.",
+      "A unique index treats NULLs as distinct in PostgreSQL, so a rule over a nullable column needs the WHERE or `NULLS NOT DISTINCT` (PostgreSQL 15+).",
+      "ON CONFLICT can only target a partial index if you repeat its WHERE predicate in the conflict target.",
+    ],
+    dialectNotes: "As of December 2026: PostgreSQL partial indexes; Oracle function-based unique index on a NULLIF/CASE expression (runs on PostgreSQL too, which is how this game checked it).",
+    quiz: { q: "Why does `UNIQUE (email)` break soft-deleted accounts re-registering?", options: ["NULLs are equal", "The deleted row still holds the email and still counts", "Indexes cannot be dropped", "Emails are case-insensitive"], answer: 1, why: "A unique constraint covers every row, deleted or not, unless the index is restricted to live rows." },
+  },
+  {
+    id: "deferrable-constraints",
+    title: "Deferrable constraints",
+    category: "DDL",
+    definition:
+      "A constraint can be checked per statement or postponed. `DEFERRABLE INITIALLY DEFERRED` waits until COMMIT, so a transaction may pass through temporarily invalid states (two guests in one seat mid-swap, a parent and child inserted in either order) as long as the final state is valid.",
+    syntax: {
+      postgres: "ALTER TABLE seats ADD CONSTRAINT seats_seat_no_key\n  UNIQUE (seat_no) DEFERRABLE INITIALLY DEFERRED;\n-- or per transaction: SET CONSTRAINTS ALL DEFERRED;",
+      oracle: "ALTER TABLE seats ADD CONSTRAINT seats_seat_no_key\n  UNIQUE (seat_no) DEFERRABLE INITIALLY DEFERRED;\n-- or per transaction: SET CONSTRAINTS ALL DEFERRED;",
+    },
+    enterprise: "Reordering positions, swapping unique values, loading mutually referencing rows, and bulk rewrites of keys. Prefer INITIALLY IMMEDIATE and defer with SET CONSTRAINTS only in the transactions that need it.",
+    pitfalls: [
+      "PostgreSQL checks a non-deferrable UNIQUE constraint row by row, so a one-statement swap fails even though the end state is valid.",
+      "`ON CONFLICT` cannot use a deferrable unique constraint as its arbiter in PostgreSQL.",
+      "A deferred violation shows up only at COMMIT, far from the statement that caused it.",
+    ],
+    dialectNotes: "As of December 2026: Oracle checks non-deferrable constraints at the end of the statement, so the one-statement swap works there even without DEFERRABLE; PostgreSQL does not.",
+    quiz: { q: "Which constraint option lets a swap of two unique values pass in PostgreSQL?", options: ["NOT NULL", "DEFERRABLE INITIALLY DEFERRED", "CHECK", "ON DELETE CASCADE"], answer: 1, why: "The unique check then runs at commit, when the swap is complete and the values are distinct again." },
+  },
 ];
 
 export function codexById(id: string): CodexEntry | undefined {
