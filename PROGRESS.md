@@ -1054,3 +1054,10 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: `tests/writesMissions.test.ts` (20 tests): both dialect references pass on PGlite, every naive attempt fails (overwrite-not-add, copy-without-delete, unmatched rows zeroed, claim by id not priority, plain unique index, un-deferred swap), hidden data agrees across dialects, reference rows asserted. lint, typecheck, 982 tests, build:pages pass. Content only, nothing renders yet, so no screenshots. CI and deploy confirmation skipped: the Actions quota note applies and there is no Actions access here.
 - Known gaps: `c16-skip-locked` runs in one session, so it grades the claimed rows, not that the statement skips locked rows (a statement without `SKIP LOCKED` passes). The `FOR UPDATE` + row-limit form in Oracle was not run on Oracle and is described as restricted in the codex rather than asserted. The Oracle forms ran through the repo's transpiler on PGlite, never on Oracle.
 - Next: J4b (chapter 16 boss art).
+
+## 2026-12-07 - J4b: chapter 16 boss art (LEDGEROTH)
+
+- Added the chapter 16 boss sprite `ledgeroth` (96×96, 21 colours): a walking ledger with a plum cover, parchment pages whose entry rows light up one by one, a quill hand, gold spine bands and a huge rubber stamp fist. idle 4f (a row lights, body bobs, legs shuffle), attack 3f (stamp raised, held, then slammed with impact ticks), hurt 2f (> < eyes, body squashed), faint 4f (sinks and dissolves). Script `scripts/art/ledgeroth.mjs`; registered in `game/sprites/index.ts`; roster test in `tests/sprites.test.ts` includes it.
+- Verified: lint, typecheck, 987 tests, build:pages pass. Contact sheet reviewed; Playwright on the static export `/dev/sprites` at 1280x900 and iPhone 14: LEDGEROTH renders and animates, no console errors, no horizontal overflow.
+- Known gap: not yet a `BossId` (J4c: BossId, glyph, attack style, map node, biome, scene, `CHAPTERS_16`, save/sandbox caps 16). The stamp arm in the slam frame is a little stubby.
+- Next: J4c (wire chapter 16 using the J3d checklist).

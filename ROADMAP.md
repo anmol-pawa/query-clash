@@ -218,7 +218,7 @@ Each chapter is three or four boxes: (a) 5-6 missions with hidden edge-case data
   - [x] J3d. (done: `BossId` costarab, INDEX type, `scan` attack, 15th map node/biome `costworks`/scene, `CHAPTERS_15` in `CHAPTERS`, save and sandbox caps.) Wiring.
 - [ ] J4. Chapter 16 "Writes, integrity and transactions in SQL".
   - [x] J4a. (done: `content/chapters/writes.ts` `WRITES_MISSIONS` (6) + `WRITES_NAIVE`, 6 codex entries, `tests/writesMissions.test.ts`; not yet in `CHAPTERS`, that is J4c.) Missions and codex: upsert (`ON CONFLICT` / `MERGE`), `RETURNING`, multi-row updates with joins, constraints and deferred checks, savepoints, `SELECT ... FOR UPDATE SKIP LOCKED` queue claim, soft delete with a partial unique index.
-  - [ ] J4b. Boss art.
+  - [x] J4b. (done: `scripts/art/ledgeroth.mjs` -> `game/sprites/creatures/ledgeroth.ts`, registered in `SPRITES`; not yet a `BossId`, that is J4c.) Boss art.
   - [ ] J4c. Wiring.
 
 ## K. SQL practice modes and dialect depth
