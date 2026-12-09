@@ -29,6 +29,7 @@ export const MAP_NODES: readonly (readonly [number, number])[] = [
   [66, 93],
   [30, 92],
   [6, 17],
+  [6, 50],
 ];
 
 /** A node's centre in map pixels. */
@@ -65,6 +66,7 @@ export const BIOMES: readonly Biome[] = [
   { name: "glasshouse", ground: ["#4a3f2a", "#6b5a38", "#8f7a4a"], speck: "#fde68a", decor: [{ kind: "crystal", colors: ["#b9792a", "#f0b04a", "#fff0c0"] }, { kind: "rock", colors: ["#6b5a48", "#9a8468", "#cdb892"] }] },
   { name: "loopfen", ground: ["#2a3a3a", "#3c5650", "#567a6c"], speck: "#a7f3d0", decor: [{ kind: "pine", colors: ["#1c3a34", "#2c6458", "#4c9a84"] }, { kind: "crystal", colors: ["#2a8a7a", "#4cd0b4", "#d0fff0"] }] },
   { name: "costworks", ground: ["#40322a", "#5e4a38", "#85694a"], speck: "#fcd34d", decor: [{ kind: "spire", colors: ["#6b4a22", "#b9812c", "#f5cf6a"] }, { kind: "rock", colors: ["#5a4a3e", "#85705c", "#b8a088"] }] },
+  { name: "ledgerhall", ground: ["#34283a", "#503e58", "#735a7c"], speck: "#e9d5ff", decor: [{ kind: "crystal", colors: ["#5a3a6a", "#9a6cb4", "#e0c4f0"] }, { kind: "rock", colors: ["#4a3e56", "#76688a", "#a898c0"] }] },
 ];
 
 // decoration stamps: o outline, a dark, b mid, c light, t trunk, u trunk light
@@ -182,7 +184,7 @@ export function onPlatform(x: number, y: number): number {
 export const isRiver = (x: number, y: number) => Math.abs(x - riverX(y)) <= RIVER_HALF;
 
 /**
- * Paint the overworld. `unlocked` is the highest unlocked chapter (1–15);
+ * Paint the overworld. `unlocked` is the highest unlocked chapter (1–16);
  * biomes of later chapters are fogged.
  */
 export function paintOverworld(unlocked: number): Uint8ClampedArray {

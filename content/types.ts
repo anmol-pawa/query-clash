@@ -57,7 +57,8 @@ export type BossId =
   | "hydrax"
   | "panewarden"
   | "loopwyrm"
-  | "costarab";
+  | "costarab"
+  | "ledgeroth";
 
 export interface Chapter {
   n: number;

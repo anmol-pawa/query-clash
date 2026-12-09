@@ -1061,3 +1061,10 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: lint, typecheck, 987 tests, build:pages pass. Contact sheet reviewed; Playwright on the static export `/dev/sprites` at 1280x900 and iPhone 14: LEDGEROTH renders and animates, no console errors, no horizontal overflow.
 - Known gap: not yet a `BossId` (J4c: BossId, glyph, attack style, map node, biome, scene, `CHAPTERS_16`, save/sandbox caps 16). The stamp arm in the slam frame is a little stubby.
 - Next: J4c (wire chapter 16 using the J3d checklist).
+
+## 2026-12-09 - J4c: chapter 16 wired in (LEDGEROTH)
+
+- Chapter 16 "The Ledger Hall" is playable: `BossId` `ledgeroth` (WRITE type), glyph, a 16th boss attack style `stamp` (seal marks thump down in a row, then a ring and a slam), a 16th map node (6,50) with a `ledgerhall` plum biome and dusk-plum battle scene, `CHAPTERS_16` (the 6 write and integrity missions) in `CHAPTERS`, caps in `lib/save.ts` and `app/sandbox/page.tsx` raised to 16. Test counts updated; `docs/COVERAGE.md` matrix regenerated.
+- Verified: lint, typecheck, 993 tests, build:pages pass. Playwright on the static export at 1280x800 and iPhone 14: map shows node 16 left of the chapter 15 node, `/battle/16` intro and fight scene render LEDGEROTH on its platform with HP boxes; no console errors, no horizontal overflow. The `stamp` attack was not captured mid-cast. CI and deploy confirmation skipped: the Actions quota note applies (this run is on the session branch, not main).
+- Known gap: `c16-skip-locked` grades claimed rows in one session only (see J4a). Chapters 1-16 are all wired; the J section is complete.
+- Next: K1 ("Fix the query" mode).

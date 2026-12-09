@@ -35,6 +35,7 @@ export const BOSS_SPRITE: Readonly<Record<BossId, string>> = {
   panewarden: "panewarden",
   loopwyrm: "loopwyrm",
   costarab: "costarab",
+  ledgeroth: "ledgeroth",
 };
 
 export function bossSprite(id: BossId): SpriteDef {
@@ -70,4 +71,5 @@ export const BOSS_STYLE: Readonly<Record<BossId, { style: BossAttackStyle; color
   panewarden: { style: "panes", color: 0xf59e0b },
   loopwyrm: { style: "coil", color: 0x2dd4bf },
   costarab: { style: "scan", color: 0xf59e0b },
+  ledgeroth: { style: "stamp", color: 0xc084fc },
 };

@@ -46,10 +46,11 @@ export const SCENES: readonly Scene[] = [
   { sky: ["#3a2c4c", "#b0704a", "#f4c878"], orb: "#fff0b0", orbAt: [230, 40], sprinkle: "cloud", far: "#7a5a58", near: "#4c3a40", ridge: "peaks" },
   { sky: ["#10283a", "#245a5c", "#6ab89c"], orb: "#d8fff0", orbAt: [80, 38], sprinkle: "star", far: "#1e4a4c", near: "#143436", ridge: "dunes" },
   { sky: ["#2c1c2c", "#a0603c", "#f2b866"], orb: "#ffe9a8", orbAt: [220, 42], sprinkle: "cloud", far: "#6a4640", near: "#43292c", ridge: "peaks" },
+  { sky: ["#1c1830", "#5a3a6a", "#c88cb0"], orb: "#fde6ff", orbAt: [60, 36], sprinkle: "star", far: "#3c3052", near: "#281e3a", ridge: "dunes" },
 ];
 
 /** Each boss fights in its chapter's biome (BossId order is chapter order). */
-export const BOSS_ORDER: readonly BossId[] = ["nulloth", "joinmaster", "aggregon", "subzero", "reaper", "transactor", "schemaforge", "windwraith", "hydra", "optimizer", "arborix", "hydrax", "panewarden", "loopwyrm", "costarab"];
+export const BOSS_ORDER: readonly BossId[] = ["nulloth", "joinmaster", "aggregon", "subzero", "reaper", "transactor", "schemaforge", "windwraith", "hydra", "optimizer", "arborix", "hydrax", "panewarden", "loopwyrm", "costarab", "ledgeroth"];
 export const bossScene = (boss: BossId | undefined): number => (boss ? Math.max(0, BOSS_ORDER.indexOf(boss)) : 0);
 
 const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
