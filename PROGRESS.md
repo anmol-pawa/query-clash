@@ -1068,3 +1068,11 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: lint, typecheck, 993 tests, build, build:pages pass. Playwright on the static export at 1280x800 and iPhone 14: map shows node 16 (first placements at the top edge and on the river were clipped or failed the platform test and moved), `/battle/16` intro and fight scene render LEDGEROTH on its platform with the violet scene and HP boxes; no console errors besides the pre-existing 404, no horizontal overflow. The `stamp` attack animation was not watched in a screenshot.
 - Known gaps: CI and Pages deploy were not checked (Actions quota note does not apply after 2026-11-01, but this run was told to land on its session branch only, so nothing was merged to main).
 - Next: K1 ("Fix the query" mode).
+
+## 2026-12-10 - K1a: "Fix the query" missions (first five)
+
+- Hygiene: merged the stale side branch `claude/focused-cerf-um2cyp` (J4c, chapter 16 wiring) into main first. `claude/focused-cerf-ohtgtb` was a duplicate of the same J4c task with a slightly different attack effect; tagged `archive/focused-cerf-ohtgtb` locally (the tag push and branch delete were refused with HTTP 403 from this session, so both remain for the janitor or the owner).
+- Added `content/chapters/fix.ts` `FIX_MISSIONS`: five missions that open with a buggy query in the editor (`starter`) that runs but returns wrong rows: inner join dropping zero-order customers, fan-out double counting after two one-to-many joins, a missing `WHERE` before `GROUP BY ... HAVING`, `<>` dropping NULL statuses, and `BETWEEN` on a timestamp losing the last day. Each has hidden data that keeps exposing the bug. Tables are prefixed `fx_` where they would clash with the base schema.
+- Verified: `tests/fixMissions.test.ts` (18 tests): each fix passes in both dialects (Oracle form via the repo's transpiler on PGlite, not a real Oracle), the buggy starter runs and is graded wrong on visible and hidden data, hard-coded and 23:59:58 near-misses fail, expected rows asserted. lint, typecheck, 1011 tests, build:pages pass. Content only, no screenshots.
+- Known gaps: not reachable from the UI yet (K1b). CI/Pages confirmation: see the push result below.
+- Next: K1b (`/fix` route).

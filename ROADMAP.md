@@ -224,6 +224,9 @@ Each chapter is three or four boxes: (a) 5-6 missions with hidden edge-case data
 ## K. SQL practice modes and dialect depth
 
 - [ ] K1. "Fix the query" mode: a buggy query plus the expected result, the player repairs it (wrong join type, fan-out double counting, `HAVING` vs `WHERE`, `NULL` logic, off-by-one date ranges, missing `GROUP BY` column). 10 missions in batches of 5, each with a hidden dataset that exposes the bug.
+  - [x] K1a. (done: `content/chapters/fix.ts` `FIX_MISSIONS` (5: inner vs left join, fan-out double count, WHERE vs HAVING, NULL comparison, BETWEEN on timestamps), buggy query in `starter`, `tests/fixMissions.test.ts`; not wired into any mode yet.)
+  - [ ] K1b. `/fix` route: a handheld-style list of fix missions, editor pre-filled with the buggy query, run against visible and hidden data, hints, per-mission progress in the save, linked from the main menu.
+  - [ ] K1c. Five more fix missions (missing `GROUP BY` column, `COUNT(DISTINCT)` vs `COUNT`, `NOT IN` with NULL, integer division, `LEFT JOIN` filter in `WHERE` turning it inner) with the same tests.
 - [ ] K2. Mission count push: grow the playable SQL missions to 120+ across chapters, 6 per box, balanced across easy/medium/hard (K2a, K2b, …). Each new mission needs hidden data and a naive wrong query that fails. Prefer patterns real screens use (dedupe, sessionization, funnel, retention cohorts, running balance, interval overlap, top-N, pivot, anti-join, rolling windows).
 - [ ] K3. Oracle track: 15 dialect-pair missions (`ROWNUM` vs `FETCH FIRST`, `CONNECT BY`, `PIVOT`/`UNPIVOT`, `MERGE`, `NVL`/`NVL2`/`DECODE`, date arithmetic, `DUAL`, analytic functions, hierarchical `LEVEL`). Reuse the existing Oracle-form mechanism, and never claim a query was executed on Oracle unless it was.
 - [ ] K4. PL/pgSQL and PL/SQL: functions, triggers, cursors and exception handling as codex entries and 12 questions; 5 missions that run PL/pgSQL on PGlite.
