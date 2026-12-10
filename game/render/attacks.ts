@@ -668,6 +668,22 @@ export async function bossAttack(c: FxContext, boss: Character & { style: BossAt
       await slash(c, { x: to.x, y: to.y }, { color: 0xd0fff0, angle: -0.2, size: 130 });
       break;
     }
+    case "stamp": {
+      // the ledger's rubber stamp: two quick entries flung in, then a big stamp slam with a ring of ink
+      const ink = 0xf2d0f8;
+      c.camera.shake(8, 3);
+      for (let i = 0; i < 2; i++) {
+        const dy = (i - 0.5) * 36;
+        await projectile(c, { x: from.x, y: from.y + dy }, { x: to.x, y: to.y + dy }, { color: ink, size: 20, dur: 0.14, arc: 40 });
+        onImpact(i, 3);
+        fx.burst(to.x, to.y + dy, { color, count: 7, speed: 230 });
+      }
+      await projectile(c, { x: to.x, y: to.y - 220 }, { x: to.x, y: to.y }, { color, size: 30, dur: 0.18, arc: 0 });
+      onImpact(2, 3);
+      ring(c, { x: to.x, y: to.y }, { color, radius: 170, squash: 0.5, width: 12 });
+      await slash(c, { x: to.x, y: to.y }, { color: ink, angle: 1.2, size: 140 });
+      break;
+    }
     case "scan": {
       // the scarab's plan runs: a seq-scan sweep crosses the target row by row, then a cost-weighted slam lands
       const amber = 0xfde68a;

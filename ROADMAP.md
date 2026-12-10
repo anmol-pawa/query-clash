@@ -216,10 +216,10 @@ Each chapter is three or four boxes: (a) 5-6 missions with hidden edge-case data
   - [x] J3b. (done: `content/chapters/tuning.ts` `TUNING_MISSIONS` (5, plan-graded) + `TUNING_NAIVE`, codex `keyset-pagination` and `or-and-indexes`, `tests/tuningMissions.test.ts`; not yet in `CHAPTERS`, that is J3d. The covering-index mission was dropped: after setup the visibility map is empty so PostgreSQL will not pick an `Index Only Scan` reliably. Needs a VACUUM-capable setup path.) Missions and codex: make a predicate sargable, add the right composite index, covering index, rewrite `OR` to `UNION ALL`, avoid a function on an indexed column, keyset pagination.
   - [x] J3c. (done: `scripts/art/costarab.mjs` -> `game/sprites/creatures/costarab.ts`, registered in `SPRITES`; not yet a `BossId`, that is J3d.) Boss art.
   - [x] J3d. (done: `BossId` costarab, INDEX type, `scan` attack, 15th map node/biome `costworks`/scene, `CHAPTERS_15` in `CHAPTERS`, save and sandbox caps.) Wiring.
-- [ ] J4. Chapter 16 "Writes, integrity and transactions in SQL".
+- [x] J4. Chapter 16 "Writes, integrity and transactions in SQL".
   - [x] J4a. (done: `content/chapters/writes.ts` `WRITES_MISSIONS` (6) + `WRITES_NAIVE`, 6 codex entries, `tests/writesMissions.test.ts`; not yet in `CHAPTERS`, that is J4c.) Missions and codex: upsert (`ON CONFLICT` / `MERGE`), `RETURNING`, multi-row updates with joins, constraints and deferred checks, savepoints, `SELECT ... FOR UPDATE SKIP LOCKED` queue claim, soft delete with a partial unique index.
   - [x] J4b. (done: `scripts/art/ledgeroth.mjs` -> `game/sprites/creatures/ledgeroth.ts`, registered in `SPRITES`; not yet a `BossId`, that is J4c.) Boss art.
-  - [ ] J4c. Wiring.
+  - [x] J4c. (done: `BossId` ledgeroth, WRITE type, `stamp` attack, 16th map node/biome `ledgerhall`/scene, `CHAPTERS_16` in `CHAPTERS`, save and sandbox caps.) Wiring.
 
 ## K. SQL practice modes and dialect depth
 

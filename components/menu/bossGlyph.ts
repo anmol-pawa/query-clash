@@ -16,4 +16,5 @@ export const BOSS_GLYPH: Record<BossId, string> = {
   panewarden: "▥",
   loopwyrm: "∞",
   costarab: "⌬",
+  ledgeroth: "▤",
 };

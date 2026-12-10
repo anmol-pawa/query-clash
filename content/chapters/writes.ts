@@ -1,4 +1,4 @@
-import type { Mission } from "../types";
+import type { Chapter, Mission } from "../types";
 
 const same = (sql: string) => ({ postgres: sql, oracle: sql });
 
@@ -154,3 +154,19 @@ export const WRITES_NAIVE: Record<string, string> = {
   "c16-deferred-swap":
     "UPDATE seats SET seat_no = CASE seat_no WHEN 1 THEN 2 WHEN 2 THEN 1 END WHERE seat_no IN (1, 2);\nSELECT guest, seat_no FROM seats ORDER BY guest",
 };
+
+export const CHAPTERS_16: Chapter[] = [
+  {
+    n: 16,
+    boss: "ledgeroth",
+    bossName: "LEDGEROTH",
+    bossTitle: "The Ledger That Never Forgets",
+    title: "The Ledger Hall",
+    topics: ["Upsert", "RETURNING", "UPDATE from another table", "SKIP LOCKED queues", "Partial unique indexes", "Deferrable constraints"],
+    intro:
+      "In the violet archive a walking ledger stamps every change into its pages and never lets one go missing. LEDGEROTH does not tolerate a double entry, a half-moved row or two workers grabbing the same job. Write safely: add instead of overwrite, move instead of copy, and keep the rules true when the statement ends.",
+    defeat: "LEDGEROTH closes its cover, its stamp resting on a clean page. You can upsert, move rows atomically, patch one table from another and keep integrity rules honest while data changes.",
+    color: "#c06ad0",
+    missions: WRITES_MISSIONS,
+  },
+];

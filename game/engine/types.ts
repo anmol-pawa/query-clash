@@ -60,6 +60,7 @@ export const BOSS_TYPE: Record<BossId, SqlType> = {
   panewarden: "window",
   loopwyrm: "recursive",
   costarab: "index",
+  ledgeroth: "write",
 };
 
 export interface Matchup {

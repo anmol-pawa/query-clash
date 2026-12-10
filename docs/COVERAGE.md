@@ -7,20 +7,20 @@ expected table. Numbers are matches, not a quality score; a hit can be a passing
 
 | Area | Topic | Questions | Missions | Codex |
 |---|---|---:|---:|---:|
-| SQL coding | Joins (inner, outer, self, anti, semi) | 68 | 2 | 7 |
+| SQL coding | Joins (inner, outer, self, anti, semi) | 68 | 3 | 7 |
 | SQL coding | Aggregation, GROUP BY, HAVING, conditional aggregates | 32 | 2 | 4 |
 | SQL coding | Subqueries, EXISTS, correlated, NOT IN with NULL | 26 | 6 | 5 |
 | SQL coding | Window functions, ranking, running totals, top-N per group | 29 | 6 | 8 |
 | SQL coding | CTEs and recursive queries, hierarchies | 16 | 3 | 6 |
-| SQL coding | NULL semantics and three-valued logic | 39 | 9 | 4 |
-| SQL coding | Set operations (UNION, INTERSECT, EXCEPT) | 20 | 1 | 2 |
-| SQL coding | DML: INSERT/UPDATE/DELETE, upsert, MERGE, RETURNING | 33 | 7 | 7 |
+| SQL coding | NULL semantics and three-valued logic | 39 | 10 | 4 |
+| SQL coding | Set operations (UNION, INTERSECT, EXCEPT) | 20 | 2 | 2 |
+| SQL coding | DML: INSERT/UPDATE/DELETE, upsert, MERGE, RETURNING | 33 | 9 | 7 |
 | SQL coding | Dedupe, gaps and islands, pagination, pivoting | 31 | 5 | 5 |
 | SQL coding | Dates, strings, JSON functions | 36 | 6 | 7 |
 | Schema design | ER modelling and mapping to tables | 28 | 1 | 2 |
 | Schema design | Functional dependencies, normal forms, decomposition | 36 | 0 | 1 |
-| Schema design | Keys, foreign keys, constraints, identity/UUID | 60 | 6 | 5 |
-| Schema design | Design scenarios (multi-tenancy, soft delete, hot rows, leaderboards) | 27 | 0 | 1 |
+| Schema design | Keys, foreign keys, constraints, identity/UUID | 60 | 8 | 5 |
+| Schema design | Design scenarios (multi-tenancy, soft delete, hot rows, leaderboards) | 27 | 1 | 1 |
 | Schema design | Online migrations, backfills, zero-downtime DDL | 14 | 0 | 2 |
 | Indexing | B+ tree structure, fan-out, height, splits | 34 | 0 | 0 |
 | Indexing | Composite, covering, partial, expression indexes; leftmost prefix | 16 | 4 | 2 |
@@ -30,7 +30,7 @@ expected table. Numbers are matches, not a quality score; a hit can be a passing
 | Query plans | Statistics, selectivity, sargability, anti-patterns | 27 | 5 | 5 |
 | Transactions | ACID, commit/rollback, savepoints | 77 | 5 | 3 |
 | Transactions | Isolation levels and anomalies (dirty, non-repeatable, phantom, write skew) | 52 | 1 | 2 |
-| Transactions | Locking: 2PL, deadlocks, FOR UPDATE, NOWAIT, optimistic vs pessimistic | 53 | 2 | 2 |
+| Transactions | Locking: 2PL, deadlocks, FOR UPDATE, NOWAIT, optimistic vs pessimistic | 53 | 3 | 2 |
 | Transactions | MVCC, snapshots, vacuum/bloat, undo (PostgreSQL vs Oracle) | 60 | 5 | 0 |
 | Transactions | WAL, ARIES, checkpoints, crash and point-in-time recovery | 48 | 3 | 0 |
 | Scale and distribution | Replication, lag, failover, read-your-writes | 26 | 2 | 1 |
