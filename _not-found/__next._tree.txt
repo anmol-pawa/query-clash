@@ -1,0 +1,3 @@
+:HL["/query-clash/_next/static/chunks/0d956yys7ei63.css","style"]
+:HL["/query-clash/_next/static/chunks/3nh0y5co0udtn.css","style"]
+0:{"tree":{"name":"","param":null,"prefetchHints":16,"slots":{"children":{"name":"/_not-found","param":null,"prefetchHints":0,"slots":{"children":{"name":"__PAGE__","param":null,"prefetchHints":0,"slots":null}}}}},"staleTime":300,"buildId":"zbOLC-dIxXo8OpYVQ3Klj"}
