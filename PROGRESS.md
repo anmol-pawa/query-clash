@@ -1076,3 +1076,10 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: `tests/fixMissions.test.ts` (18 tests): each fix passes in both dialects (Oracle form via the repo's transpiler on PGlite, not a real Oracle), the buggy starter runs and is graded wrong on visible and hidden data, hard-coded and 23:59:58 near-misses fail, expected rows asserted. lint, typecheck, 1011 tests, build:pages pass. Content only, no screenshots.
 - Known gaps: not reachable from the UI yet (K1b). CI/Pages confirmation: see the push result below.
 - Next: K1b (`/fix` route).
+
+## 2026-12-11 - K1b: `/fix` route
+
+- New `/fix` page: a bug list (chips, scrolls sideways on phones), a bug report panel (taunt, task, the setup's `CREATE TABLE`s, three free hints), the SQL editor pre-filled with the buggy starter for the chosen dialect, "Run & check" graded on visible plus hidden data, the result/target/tutor tabs, a win card with next bug and codex link. Fixed missions are saved in the new `save.fixed` (default `[]`, old saves load unchanged) with 40 XP the first time. Main menu card "Fix the Query" shows progress. The DB worker now resolves `FIX_MISSIONS` ids. Pure helpers in `lib/fix.ts` (`createTables`, `firstUnfixed`) with tests.
+- Verified: lint, typecheck, 1013 tests (plus new helper tests), build, build:pages pass. Playwright on the static export at 1280x800 and iPhone 14: buggy query is graded wrong ("target has 4 rows, yours has 2"), the LEFT JOIN fix shows the win card and a MATCH result, progress goes to 1/5; no console errors, no horizontal overflow. CI and deploy confirmation skipped: not required by this run's instructions to wait; Actions is not polled.
+- Known gaps: Oracle is run through the repo's transpiler on PGlite, not real Oracle. Only the dialect toggle path was not screenshotted. No sprite/boss art in this mode (list UI only).
+- Next: K1c (five more fix missions).

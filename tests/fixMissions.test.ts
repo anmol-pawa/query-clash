@@ -70,3 +70,18 @@ describe("fix-the-query missions", () => {
     expect((await evaluate(db, m, near, "postgres")).correct).toBe(false);
   });
 });
+
+import { createTables, firstUnfixed } from "@/lib/fix";
+describe("fix mode helpers", () => {
+  it("lists the CREATE TABLE statements of a setup", () => {
+    const t = createTables(mission("fix-fanout").setup);
+    expect(t.map((x) => x.split(" ")[0])).toEqual(["fx_customers", "fx_orders", "fx_items"]);
+    expect(t[1]).toContain("total INTEGER NOT NULL");
+    expect(createTables(undefined)).toEqual([]);
+  });
+  it("opens on the first unfixed mission", () => {
+    expect(firstUnfixed(["a", "b", "c"], [])).toBe(0);
+    expect(firstUnfixed(["a", "b", "c"], ["a", "b"])).toBe(2);
+    expect(firstUnfixed(["a", "b"], ["a", "b"])).toBe(1);
+  });
+});

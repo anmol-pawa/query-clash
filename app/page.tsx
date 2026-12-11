@@ -10,6 +10,7 @@ import { QUESTIONS } from "@/content/interview";
 import { setMusic, setVolume, sfx } from "@/game/audio/synth";
 import { sqlClient } from "@/lib/db/client";
 import { caughtCount } from "@/game/engine/querydex";
+import { FIX_MISSIONS } from "@/content/chapters/fix";
 import { SpriteCanvas } from "@/components/sprites/SpriteCanvas";
 import { starterSprite, starterStageOf } from "@/game/sprites/roster";
 import { level, resetSave, unlockedChapters, updateSave, useSave } from "@/lib/save";
@@ -24,6 +25,7 @@ const rand = (i: number) => {
 const FLOATERS = FLOATER_WORDS.map((t, i) => ({ t, x: rand(i + 1) * 100, y: rand(i + 50) * 100, d: 14 + rand(i + 99) * 16, s: i % 3 }));
 
 const INTERVIEW_IDS = new Set(QUESTIONS.map((q) => q.id));
+const FIX_IDS = new Set(FIX_MISSIONS.map((m) => m.id));
 
 export default function Home() {
   const save = useSave();
@@ -45,6 +47,7 @@ export default function Home() {
     { href: "/campaign", title: "Campaign map", sub: `${cleared}/${CHAPTERS.length} bosses · ${totalStars}★`, color: "#fbbf24", glyph: "⌖" },
     { href: "/arena", title: "Endless Arena", sub: `Best: ${save.arenaBest} waves`, color: "#f97316", glyph: "∞" },
     { href: "/versus", title: "Versus (hot-seat)", sub: "Two mages, one keyboard", color: "#f472b6", glyph: "⚔" },
+    { href: "/fix", title: "Fix the Query", sub: `${save.fixed.filter((id) => FIX_IDS.has(id)).length}/${FIX_MISSIONS.length} bugs squashed`, color: "#f43f5e", glyph: "🛠" },
     { href: "/sandbox", title: "Sandbox", sub: "Free SQL playground", color: "#60a5fa", glyph: "⌨" },
     { href: "/codex", title: "Codex", sub: `${save.codex.length}/${CODEX.length} entries unlocked: definitions, both dialects, enterprise use, quizzes`, color: "#a78bfa", glyph: "📖", wide: true },
     { href: "/querydex", title: "Querydex", sub: `${caughtCount(save.dex)}/${CHAPTERS.length} bosses captured`, color: "#e0a030", glyph: "◫" },

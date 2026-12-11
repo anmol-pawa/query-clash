@@ -36,6 +36,7 @@ export interface SaveData {
   mockResults: MockResult[]; // scorecards of the last mock interviews, newest first
   daily: DailyState; // daily challenge streak
   loopResults: LoopResult[]; // scorecards of the last mock loops, newest first
+  fixed: string[]; // "Fix the query" mission ids repaired at least once
 }
 
 const KEY = "query-clash-save-v1";
@@ -58,6 +59,7 @@ const DEFAULT: SaveData = {
   mockResults: [],
   daily: EMPTY_DAILY,
   loopResults: [],
+  fixed: [],
 };
 
 let cache: SaveData | null = null;
