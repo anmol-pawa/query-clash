@@ -16,7 +16,7 @@ const rows = async (id: string) => (await expectedFor(db, mission(id), "postgres
 
 describe("fix-the-query missions", () => {
   it("has unique ids, a buggy starter, hints and valid codex references", () => {
-    expect(FIX_MISSIONS.length).toBe(5);
+    expect(FIX_MISSIONS.length).toBe(10);
     expect(new Set(FIX_MISSIONS.map((m) => m.id)).size).toBe(FIX_MISSIONS.length);
     for (const m of FIX_MISSIONS) {
       expect(m.starter?.postgres, m.id).toBeTruthy();
@@ -59,6 +59,31 @@ describe("fix-the-query missions", () => {
   });
   it("date range: orders 2 to 5 are in March", async () => {
     expect(await rows("fix-date-range")).toEqual(["2", "3", "4", "5"]);
+  });
+  it("group col: one row per dept and level", async () => {
+    expect(await rows("fix-group-col")).toEqual(["eng:junior:130", "eng:senior:120", "ops:junior:50", "ops:senior:190"]);
+  });
+  it("count distinct: 2 visitors on 05-01, 2 on 05-02", async () => {
+    expect(await rows("fix-count-distinct")).toEqual(["2026-05-01:2", "2026-05-02:2"]);
+  });
+  it("not in null: Ana and Bo referred people, so Cy and Di remain", async () => {
+    expect(await rows("fix-not-in-null")).toEqual(["Cy", "Di"]);
+  });
+  it("int division: 75, 33.3 and 100 percent", async () => {
+    expect(await rows("fix-int-division")).toEqual(["algo:75", "db:33.3", "os:100"]);
+  });
+  it("left filter: every client, paid counts 2, 0, 1, 0", async () => {
+    expect(await rows("fix-left-filter")).toEqual(["Ana:2", "Bo:0", "Cy:1", "Di:0"]);
+  });
+  it("NOT IN with the NULLs filtered out is also an accepted fix", async () => {
+    const alt = "SELECT name FROM fx_people WHERE id NOT IN (SELECT referrer_id FROM fx_refs WHERE referrer_id IS NOT NULL) ORDER BY name";
+    expect((await evaluate(db, mission("fix-not-in-null"), alt, "postgres")).correct).toBe(true);
+  });
+  it("integer-truncating percentage and an inner-join patch are wrong", async () => {
+    const trunc = "SELECT course, 100 * SUM(passed) / COUNT(*) AS pass_pct FROM fx_attempts GROUP BY course ORDER BY course";
+    expect((await evaluate(db, mission("fix-int-division"), trunc, "postgres")).correct).toBe(false);
+    const distinctWhole = "SELECT DISTINCT day, COUNT(user_id) AS visitors FROM fx_visits GROUP BY day ORDER BY day";
+    expect((await evaluate(db, mission("fix-count-distinct"), distinctWhole, "postgres")).correct).toBe(false);
   });
   it("hard-coding the visible answer fails on hidden data", async () => {
     const hard = "SELECT id FROM shop_orders WHERE id IN (2,3,4,5) ORDER BY id";

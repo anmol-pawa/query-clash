@@ -120,4 +120,115 @@ export const FIX_MISSIONS: Mission[] = [
     codex: ["date-literals", "predicates"],
     tables: ["shop_orders"],
   },
+  {
+    id: "fix-group-col",
+    title: "The Silenced Error",
+    taunt: "The database complained that `level` was not in the GROUP BY, so someone wrapped it in MIN(). The error is gone. So is every level but one.",
+    task: "Report the total pay per **department and level** (`total_pay`), one row per (`dept`, `level`) pair, sorted by `dept`, then `level`. Today each department shows a single row with only its lowest level. Fix it.",
+    setup:
+      "CREATE TABLE fx_pay (id INTEGER PRIMARY KEY, dept VARCHAR(10) NOT NULL, level VARCHAR(10) NOT NULL, salary INTEGER NOT NULL);\nINSERT INTO fx_pay VALUES (1,'eng','junior',60),(2,'eng','junior',70),(3,'eng','senior',120),(4,'ops','junior',50),(5,'ops','senior',90),(6,'ops','senior',100);",
+    hidden: "INSERT INTO fx_pay VALUES (7,'eng','staff',200),(8,'hr','junior',40),(9,'hr','senior',75),(10,'ops','staff',150);",
+    starter: same(
+      "SELECT dept, MIN(level) AS level, SUM(salary) AS total_pay\nFROM fx_pay\nGROUP BY dept\nORDER BY dept, level",
+    ),
+    solution: same(
+      "SELECT dept, level, SUM(salary) AS total_pay\nFROM fx_pay\nGROUP BY dept, level\nORDER BY dept, level",
+    ),
+    ordered: true,
+    hints: [
+      "Count the groups in the result. How many distinct (`dept`, `level`) pairs does the data have, and how many rows come back?",
+      "Every non-aggregated column in the `SELECT` list must be a grouping column. Wrapping it in `MIN()` makes the error go away but hides the other levels; the grouping itself is what is wrong.",
+      "`SELECT dept, level, SUM(salary) ... GROUP BY dept, level`. The group is defined by the whole list, so one row appears per pair.",
+    ],
+    codex: ["group-by", "aggregates"],
+    tables: ["fx_pay"],
+  },
+  {
+    id: "fix-count-distinct",
+    title: "Visits Are Not Visitors",
+    taunt: "Daily active users, you said. I count every page view. One very keen user is now a crowd.",
+    task: "For each `day`, report `visitors`: the number of **different** users who visited that day (one user visiting five times counts once). Sorted by `day`. Today the number is the count of visits. Fix it.",
+    setup:
+      "CREATE TABLE fx_visits (id INTEGER PRIMARY KEY, day VARCHAR(10) NOT NULL, user_id INTEGER NOT NULL);\nINSERT INTO fx_visits VALUES (1,'2026-05-01',1),(2,'2026-05-01',1),(3,'2026-05-01',2),(4,'2026-05-02',3),(5,'2026-05-02',3),(6,'2026-05-02',3),(7,'2026-05-02',1);",
+    hidden: "INSERT INTO fx_visits VALUES (8,'2026-05-01',2),(9,'2026-05-01',2),(10,'2026-05-03',4),(11,'2026-05-03',4),(12,'2026-05-03',5);",
+    starter: same("SELECT day, COUNT(user_id) AS visitors\nFROM fx_visits\nGROUP BY day\nORDER BY day"),
+    solution: same("SELECT day, COUNT(DISTINCT user_id) AS visitors\nFROM fx_visits\nGROUP BY day\nORDER BY day"),
+    ordered: true,
+    hints: [
+      "Look at 2026-05-02 in the data: four rows, but how many different people?",
+      "`COUNT(col)` counts non-NULL rows. To count different values you need to say so.",
+      "`COUNT(DISTINCT user_id)`. Putting `DISTINCT` in front of the whole `SELECT` would not help: it removes duplicate result rows, not duplicate users inside a group.",
+    ],
+    codex: ["aggregates", "distinct"],
+    tables: ["fx_visits"],
+  },
+  {
+    id: "fix-not-in-null",
+    title: "The Poisoned List",
+    taunt: "People who never referred anyone: easy. Except the list returns nobody. One blank in the data and `NOT IN` gives up on everything.",
+    task: "List the `name` of every person who has **not referred anyone** (their id never appears as `referrer_id` in `fx_refs`), sorted by name. Some rows in `fx_refs` have no referrer (NULL). Today the query returns nothing at all. Fix it.",
+    setup:
+      "CREATE TABLE fx_people (id INTEGER PRIMARY KEY, name VARCHAR(10) NOT NULL);\nCREATE TABLE fx_refs (id INTEGER PRIMARY KEY, referrer_id INTEGER, joined_id INTEGER NOT NULL);\nINSERT INTO fx_people VALUES (1,'Ana'),(2,'Bo'),(3,'Cy'),(4,'Di');\nINSERT INTO fx_refs VALUES (1,1,2),(2,NULL,3),(3,2,4);",
+    hidden: "INSERT INTO fx_people VALUES (5,'Ed'),(6,'Flo');\nINSERT INTO fx_refs VALUES (4,5,6),(5,NULL,1);",
+    starter: same(
+      "SELECT name\nFROM fx_people\nWHERE id NOT IN (SELECT referrer_id FROM fx_refs)\nORDER BY name",
+    ),
+    solution: same(
+      "SELECT p.name\nFROM fx_people p\nWHERE NOT EXISTS (SELECT 1 FROM fx_refs r WHERE r.referrer_id = p.id)\nORDER BY p.name",
+    ),
+    ordered: true,
+    hints: [
+      "`id NOT IN (1, NULL, 2)` expands to `id <> 1 AND id <> NULL AND id <> 2`. What does the middle term evaluate to?",
+      "With a NULL in the list, `NOT IN` can never be TRUE: it is FALSE or UNKNOWN for every row. The anti-join has to be written another way.",
+      "`WHERE NOT EXISTS (SELECT 1 FROM fx_refs r WHERE r.referrer_id = p.id)`. Adding `WHERE referrer_id IS NOT NULL` inside the `NOT IN` list also works; `NOT EXISTS` is safe even when you forget.",
+    ],
+    codex: ["not-in-null", "anti-join"],
+    tables: ["fx_people", "fx_refs"],
+  },
+  {
+    id: "fix-int-division",
+    title: "The Rounded-Down Rate",
+    taunt: "Pass rate per course: 0, 0, 100. Nobody is that consistent. Two integers divided stay integers, and the fraction vanishes.",
+    task: "For each `course`, report `pass_pct`: the percentage of attempts with `passed = 1`, rounded to **one decimal place** (for example 3 of 4 is `75`, 1 of 3 is `33.3`). Sorted by `course`. Today the percentage is always 0 or 100. Fix it.",
+    setup:
+      "CREATE TABLE fx_attempts (id INTEGER PRIMARY KEY, course VARCHAR(10) NOT NULL, passed INTEGER NOT NULL);\nINSERT INTO fx_attempts VALUES (1,'algo',1),(2,'algo',1),(3,'algo',1),(4,'algo',0),(5,'db',1),(6,'db',0),(7,'db',0),(8,'os',1),(9,'os',1);",
+    hidden: "INSERT INTO fx_attempts VALUES (10,'db',0),(11,'db',1),(12,'db',0),(13,'net',0),(14,'net',0),(15,'net',1);",
+    starter: same(
+      "SELECT course, SUM(passed) / COUNT(*) * 100 AS pass_pct\nFROM fx_attempts\nGROUP BY course\nORDER BY course",
+    ),
+    solution: same(
+      "SELECT course, ROUND(100.0 * SUM(passed) / COUNT(*), 1) AS pass_pct\nFROM fx_attempts\nGROUP BY course\nORDER BY course",
+    ),
+    ordered: true,
+    hints: [
+      "In PostgreSQL `3 / 4` is `0`: when both sides are integers the result is an integer. What does `SUM(passed) / COUNT(*)` give for 3 of 4?",
+      "Make one side non-integer **before** dividing, and multiply by 100 before the division too. Dividing first and multiplying after the truncation cannot bring the fraction back.",
+      "`ROUND(100.0 * SUM(passed) / COUNT(*), 1)`. `100 * SUM(passed) / COUNT(*)` still truncates (the 1-of-3 course shows 33 instead of 33.3). Oracle does not truncate integer division, so this form makes both engines agree.",
+    ],
+    codex: ["expressions", "aggregates"],
+    tables: ["fx_attempts"],
+  },
+  {
+    id: "fix-left-filter",
+    title: "The Filter That Ate the Join",
+    taunt: "I used a LEFT JOIN so nobody gets dropped. Then I filtered the right side in WHERE. Now nobody without a paid invoice exists again.",
+    task: "For **every** client, report how many **paid** invoices they have (`paid_n`, `0` when none), sorted by `name`. Today clients without a paid invoice are missing even though the query uses a `LEFT JOIN`. Fix it.",
+    setup:
+      "CREATE TABLE fx_clients (id INTEGER PRIMARY KEY, name VARCHAR(10) NOT NULL);\nCREATE TABLE fx_invoices (id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL, status VARCHAR(10) NOT NULL);\nINSERT INTO fx_clients VALUES (1,'Ana'),(2,'Bo'),(3,'Cy'),(4,'Di');\nINSERT INTO fx_invoices VALUES (1,1,'paid'),(2,1,'paid'),(3,1,'open'),(4,2,'open'),(5,3,'paid');",
+    hidden: "INSERT INTO fx_clients VALUES (5,'Ed');\nINSERT INTO fx_invoices VALUES (6,2,'void'),(7,5,'open'),(8,5,'open'),(9,3,'paid');",
+    starter: same(
+      "SELECT c.name, COUNT(i.id) AS paid_n\nFROM fx_clients c\nLEFT JOIN fx_invoices i ON i.client_id = c.id\nWHERE i.status = 'paid'\nGROUP BY c.name\nORDER BY c.name",
+    ),
+    solution: same(
+      "SELECT c.name, COUNT(i.id) AS paid_n\nFROM fx_clients c\nLEFT JOIN fx_invoices i ON i.client_id = c.id AND i.status = 'paid'\nGROUP BY c.name\nORDER BY c.name",
+    ),
+    ordered: true,
+    hints: [
+      "After the `LEFT JOIN`, a client with no invoices has NULL in `i.status`. What does `WHERE i.status = 'paid'` do to that row?",
+      "A `WHERE` condition on the right table of a `LEFT JOIN` removes the NULL-extended rows, so the join behaves like an inner join. A condition that should only decide which rows **match** belongs in `ON`.",
+      "Move it: `LEFT JOIN fx_invoices i ON i.client_id = c.id AND i.status = 'paid'`. Clients whose invoices are all unpaid then get a NULL row and `COUNT(i.id)` is 0.",
+    ],
+    codex: ["outer-join", "predicates"],
+    tables: ["fx_clients", "fx_invoices"],
+  },
 ];
