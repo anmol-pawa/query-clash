@@ -1090,3 +1090,11 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: `tests/fixMissions.test.ts` now 37 tests: fixes pass in both dialects (Oracle form through the repo transpiler on PGlite, not real Oracle), each buggy starter runs and fails on visible and hidden data, expected rows asserted, the `NOT IN ... IS NOT NULL` alternative is accepted, truncating `100 * SUM / COUNT` and `SELECT DISTINCT` near-misses fail. lint, typecheck, 1030 tests, build:pages pass. Playwright on the static export at 1280x800 and iPhone 14: `/fix` shows 0/10 with 10 chips, no console errors, no horizontal overflow.
 - Known gaps: the integer-division bug is PostgreSQL-specific (Oracle does not truncate); the hint says so, but the Oracle-dialect starter is not a real bug in real Oracle. Numeric results compare by value, so `75` and `75.0` are equivalent. Stale branch `claude/focused-cerf-ohtgtb` (duplicate J4c) still left for the janitor. CI/Pages not checked: Actions quota note, and no Actions access here.
 - Next: K2a (mission count push: first 6 missions).
+
+## 2026-12-14 - K2a: six practice missions (dedupe, running balance, top-N, funnel, lapsed, rolling window)
+
+- Hygiene: no unmerged remote branches, no stale lock. `add_repo` was not available in this session; the repo was already cloned at the working path.
+- Added `content/chapters/practice.ts` `PRACTICE_MISSIONS` (tables prefixed `pr_`): case-insensitive dedupe with `ROW_NUMBER`, per-account running balance, top 2 salaries per department, a funnel that only counts users with all earlier steps, lapsed clients (`EXISTS` plus `NOT EXISTS`), and a 3-calendar-day rolling sum with `RANGE` (gaps shorten the window). Each has hidden data and a plausible wrong query in `PRACTICE_NAIVE`.
+- Verified: `tests/practiceMissions.test.ts` (13 tests): both dialect references pass (Oracle form via the repo transpiler on PGlite, not real Oracle), each naive query runs and fails on visible and on hidden data, expected rows asserted for all six. lint, typecheck, 1043 tests, build:pages pass. Content only, no screenshots.
+- Known gaps: not reachable from the UI yet (K2z). `RANGE n PRECEDING` needs PostgreSQL 11+ (PGlite is newer). CI/Pages confirmation skipped (Actions quota note; today is after 2026-11-01 but the run has no Actions access to poll).
+- Next: K2b (six more missions).

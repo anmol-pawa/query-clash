@@ -1,0 +1,53 @@
+import { PGlite } from "@electric-sql/pglite";
+import { beforeAll, describe, expect, it } from "vitest";
+import { PRACTICE_MISSIONS, PRACTICE_NAIVE } from "@/content/chapters/practice";
+import { CODEX } from "@/content/codex";
+import { compareResults, evaluate, expectedFor, resetDatabase } from "@/lib/db/engine";
+import { lintOracle } from "@/lib/dialect/lint";
+
+let db: PGlite;
+beforeAll(async () => {
+  db = await PGlite.create();
+  await resetDatabase(db);
+});
+
+const mission = (id: string) => PRACTICE_MISSIONS.find((m) => m.id === id)!;
+const rows = async (id: string) => (await expectedFor(db, mission(id), "postgres"))!.rows.map((r) => r.map(String).join(":"));
+
+describe("K2a practice missions", () => {
+  it("has unique ids, valid codex references, hints and a naive query for each", () => {
+    expect(PRACTICE_MISSIONS.length).toBe(6);
+    expect(new Set(PRACTICE_MISSIONS.map((m) => m.id)).size).toBe(6);
+    for (const m of PRACTICE_MISSIONS) {
+      for (const c of m.codex) expect(CODEX.some((e) => e.id === c), c).toBe(true);
+      expect(PRACTICE_NAIVE[m.id], m.id).toBeTruthy();
+      expect(m.hints.length).toBeGreaterThanOrEqual(3);
+      expect(m.hidden, m.id).toBeTruthy();
+    }
+  });
+
+  for (const m of PRACTICE_MISSIONS) {
+    it(`${m.id}: both dialects pass, the naive attempt fails on visible and hidden data`, async () => {
+      expect(() => lintOracle(m.solution.oracle)).not.toThrow();
+      expect((await evaluate(db, m, m.solution.postgres, "postgres")).correct, "postgres reference").toBe(true);
+      expect((await evaluate(db, m, m.solution.oracle, "oracle")).correct, "oracle reference").toBe(true);
+      const naive = await evaluate(db, m, PRACTICE_NAIVE[m.id], "postgres");
+      expect(naive.run.ok, "naive must run").toBe(true);
+      expect(naive.correct, "naive must fail").toBe(false);
+      const h = { ...m, id: `${m.id}#h`, setup: `${m.setup}\n${m.hidden}` };
+      expect(compareResults(await expectedFor(db, h, "postgres"), await expectedFor(db, h, "oracle"), !!m.ordered)).toEqual({ ok: true });
+      const hn = await evaluate(db, h, PRACTICE_NAIVE[m.id], "postgres");
+      expect(hn.correct, "naive must also fail on hidden data").toBe(false);
+    });
+  }
+
+  it("dedupe keeps ids 2, 3, 5", async () => expect(await rows("pr-dedupe")).toEqual(["2:ann@x.io", "3:bob@x.io", "5:cy@x.io"]));
+  it("running balance restarts per account", async () =>
+    expect(await rows("pr-running-balance")).toEqual(["1:A:100", "2:B:50", "3:A:70", "4:B:70", "5:A:20", "6:B:0"]));
+  it("top 2 per dept", async () =>
+    expect(await rows("pr-top2-dept")).toEqual(["eng:Ann:140", "eng:Cy:130", "hr:Flo:70", "ops:Ed:95", "ops:Di:90"]));
+  it("funnel counts only users with all earlier steps (3, 2, 1)", async () => expect(await rows("pr-funnel")).toEqual(["3:2:1"]));
+  it("lapsed clients are Bo and Di", async () => expect(await rows("pr-lapsed")).toEqual(["Bo", "Di"]));
+  it("rolling window shortens across gaps (10, 30, 25, 12, 3)", async () =>
+    expect(await rows("pr-rolling3")).toEqual(["1:10", "2:30", "4:25", "5:12", "8:3"]));
+});
