@@ -14,10 +14,10 @@ beforeAll(async () => {
 const mission = (id: string) => PRACTICE_MISSIONS.find((m) => m.id === id)!;
 const rows = async (id: string) => (await expectedFor(db, mission(id), "postgres"))!.rows.map((r) => r.map(String).join(":"));
 
-describe("K2a practice missions", () => {
+describe("K2 practice missions", () => {
   it("has unique ids, valid codex references, hints and a naive query for each", () => {
-    expect(PRACTICE_MISSIONS.length).toBe(6);
-    expect(new Set(PRACTICE_MISSIONS.map((m) => m.id)).size).toBe(6);
+    expect(PRACTICE_MISSIONS.length).toBe(12);
+    expect(new Set(PRACTICE_MISSIONS.map((m) => m.id)).size).toBe(12);
     for (const m of PRACTICE_MISSIONS) {
       for (const c of m.codex) expect(CODEX.some((e) => e.id === c), c).toBe(true);
       expect(PRACTICE_NAIVE[m.id], m.id).toBeTruthy();
@@ -50,4 +50,14 @@ describe("K2a practice missions", () => {
   it("lapsed clients are Bo and Di", async () => expect(await rows("pr-lapsed")).toEqual(["Bo", "Di"]));
   it("rolling window shortens across gaps (10, 30, 25, 12, 3)", async () =>
     expect(await rows("pr-rolling3")).toEqual(["1:10", "2:30", "4:25", "5:12", "8:3"]));
+  it("retention cohorts: day 1 has 3 users, 2 back; day 2 has 2, 1 back", async () =>
+    expect(await rows("pr-retention")).toEqual(["1:3:2", "2:2:1"]));
+  it("sessions: a gap of exactly 30 minutes stays in the session", async () =>
+    expect(await rows("pr-sessions")).toEqual(["1:3", "2:1", "3:1"]));
+  it("overlap: back-to-back bookings are not a pair", async () => expect(await rows("pr-overlap")).toEqual(["1:2", "4:5"]));
+  it("pivot fills empty quarters with 0", async () =>
+    expect(await rows("pr-pivot")).toEqual(["E:0:0:5:0", "N:150:70:0:0", "S:0:30:0:10"]));
+  it("median interpolates for even counts", async () => expect(await rows("pr-median")).toEqual(["A:25", "B:7", "C:4"]));
+  it("islands: three streaks for user 1, one for user 2", async () =>
+    expect(await rows("pr-islands")).toEqual(["1:1:3:3", "1:5:6:2", "1:9:9:1", "2:4:5:2"]));
 });

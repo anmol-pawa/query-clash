@@ -1098,3 +1098,11 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: `tests/practiceMissions.test.ts` (13 tests): both dialect references pass (Oracle form via the repo transpiler on PGlite, not real Oracle), each naive query runs and fails on visible and on hidden data, expected rows asserted for all six. lint, typecheck, 1043 tests, build:pages pass. Content only, no screenshots.
 - Known gaps: not reachable from the UI yet (K2z). `RANGE n PRECEDING` needs PostgreSQL 11+ (PGlite is newer). CI/Pages confirmation skipped (Actions quota note; today is after 2026-11-01 but the run has no Actions access to poll).
 - Next: K2b (six more missions).
+
+## 2026-12-15 - K2b: six more practice missions (retention, sessions, overlap, pivot, median, islands)
+
+- Hygiene: no unmerged side branches except the already-known duplicate `claude/focused-cerf-ohtgtb` (J4c duplicate, left for the janitor). `add_repo` was not available; the repo was already cloned.
+- Added to `content/chapters/practice.ts` (now 12 missions) : day-1 retention by cohort (duplicate logins, `COUNT(DISTINCT)` plus `LEFT JOIN`), sessionization with `LAG` and a gap of exactly 30 minutes staying in-session, half-open interval overlap via self-join, quarter pivot with `SUM(CASE ... ELSE 0)`, per-team median with `PERCENTILE_CONT(0.5) WITHIN GROUP`, and gaps-and-islands streaks via `day - ROW_NUMBER()`. Each has hidden data and a plausible wrong query in `PRACTICE_NAIVE`.
+- Verified: `tests/practiceMissions.test.ts` (25 tests): both dialect references pass (Oracle form through the repo transpiler on PGlite, not real Oracle), each naive query runs and fails on visible and hidden data, expected rows asserted for the six new ones. lint, typecheck, 1055 tests, build:pages pass. Content only, no screenshots.
+- Known gaps: not reachable from the UI yet (K2z). `PERCENTILE_CONT` exists in both PostgreSQL and Oracle with the same syntax but was only executed on PGlite.
+- Next: K2c-style batches toward 120+ missions, or K2z (wire practice missions into a mode). The roadmap order puts K2z next.
