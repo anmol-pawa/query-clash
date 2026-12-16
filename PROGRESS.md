@@ -1106,3 +1106,11 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: `tests/practiceMissions.test.ts` (25 tests): both dialect references pass (Oracle form through the repo transpiler on PGlite, not real Oracle), each naive query runs and fails on visible and hidden data, expected rows asserted for the six new ones. lint, typecheck, 1055 tests, build:pages pass. Content only, no screenshots.
 - Known gaps: not reachable from the UI yet (K2z). `PERCENTILE_CONT` exists in both PostgreSQL and Oracle with the same syntax but was only executed on PGlite.
 - Next: K2c-style batches toward 120+ missions, or K2z (wire practice missions into a mode). The roadmap order puts K2z next.
+
+## 2026-12-16 - K2z: Practice Desk mode (`/practice`)
+
+- Hygiene: no stale lock. Only unmerged side branch is the known duplicate `claude/focused-cerf-ohtgtb` (J4c already on main via um2cyp; left for the janitor, push-side deletes were refused earlier). `add_repo` was not available; the repo was already cloned.
+- Extracted the `/fix` page into a shared `components/missions/MissionDesk.tsx` (props: title, accent, missions, save field, XP, labels). `/fix` is now a thin wrapper with identical behaviour; new `/practice` wraps `PRACTICE_MISSIONS` (12 tickets, 50 XP the first time each is solved). New `save.solved` (default `[]`, old saves load unchanged), DB worker resolves practice ids, main menu card "Practice Desk" shows progress.
+- Verified: lint, typecheck, 1057 tests (new `tests/practiceMode.test.ts`: unique ids, no clash with other missions, hints and codex present), build, build:pages pass. Playwright on the static export at 1280x800 and iPhone 14: `/practice` shows 0/12, a wrong query is graded wrong with the tutor message ("target has 3 rows; your result has 5"), the reference dedupe query shows the win card, MATCH and the result table, progress saved; `/fix` still renders its 10 chips and labels; menu shows the new card; no console errors, no horizontal overflow.
+- Known gaps: practice missions open with an empty editor (no starter). Oracle form still runs through the transpiler on PGlite, not real Oracle. CI/Pages confirmation not performed: no Actions access in this session.
+- Next: K2c (six more practice missions toward 120+), then K3 (Oracle track).
