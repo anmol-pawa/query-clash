@@ -3,8 +3,8 @@ import type { Mission } from "../types";
 const same = (sql: string) => ({ postgres: sql, oracle: sql });
 
 /**
- * K2 mission count push, batches a and b: twelve screens real products run (dedupe, running balance, top-N per group,
- * funnel, lapsed customers, rolling window; retention, sessions, overlap, pivot, median, islands). Tables are prefixed `pr_`. Each has hidden data and a naive query
+ * K2 mission count push, batches a, b and c: eighteen screens real products run (dedupe, running balance, top-N per group,
+ * funnel, lapsed customers, rolling window; retention, sessions, overlap, pivot, median, islands; runner-up, anti-join, self-join, latest row, month over month, share of total). Tables are prefixed `pr_`. Each has hidden data and a naive query
  * in `PRACTICE_NAIVE` that tests assert fails. Not yet wired into a chapter or mode.
  * Oracle forms run through the repo's transpiler on PGlite, not on real Oracle.
  */
@@ -245,6 +245,117 @@ export const PRACTICE_MISSIONS: Mission[] = [
     codex: ["ranking", "window-functions"],
     tables: ["pr_active"],
   },
+  {
+    id: "pr-second-pay",
+    title: "The Runner-Up Salary",
+    taunt: "Everybody asks for the second highest salary. My answer is 200, the same number as the first.",
+    task: "`pr_pay(id, name, salary)`. Return the **second highest distinct salary** as `second_pay`. Several people can share a salary, and the answer is `NULL` when fewer than two distinct salaries exist. Exactly one row.",
+    setup:
+      "CREATE TABLE pr_pay (id INTEGER PRIMARY KEY, name VARCHAR(10) NOT NULL, salary INTEGER NOT NULL);\nINSERT INTO pr_pay VALUES (1,'Ann',100),(2,'Bo',200),(3,'Cy',200),(4,'Di',150);",
+    hidden: "INSERT INTO pr_pay VALUES (5,'Ed',250),(6,'Flo',250);",
+    solution: same("SELECT MAX(salary) AS second_pay\nFROM pr_pay\nWHERE salary < (SELECT MAX(salary) FROM pr_pay)"),
+    hints: [
+      "Sorting and skipping one row skips one **row**, not one **value**. Ties on the top salary break that idea.",
+      "Think of it as: the largest salary that is smaller than the largest salary.",
+      "`SELECT MAX(salary) … WHERE salary < (SELECT MAX(salary) FROM pr_pay)`. An aggregate with no matching rows yields one `NULL` row, which is the answer you want. `DENSE_RANK() = 2` also works but needs a wrapper.",
+    ],
+    codex: ["scalar-subquery", "aggregates"],
+    tables: ["pr_pay"],
+  },
+  {
+    id: "pr-never-ordered",
+    title: "Shelf Warmers",
+    taunt: "Find the items nobody ever ordered. My list comes back empty, so apparently the whole shop sells out.",
+    task: "`pr_items(id, name)` and `pr_lines(id, item_id)`; a line is one item on an order, and `item_id` can be `NULL` for a custom line. Return the `name` of every item that appears in **no** line, ordered by `name`.",
+    setup:
+      "CREATE TABLE pr_items (id INTEGER PRIMARY KEY, name VARCHAR(10) NOT NULL);\nCREATE TABLE pr_lines (id INTEGER PRIMARY KEY, item_id INTEGER);\nINSERT INTO pr_items VALUES (1,'Pen'),(2,'Ink'),(3,'Pad'),(4,'Cap');\nINSERT INTO pr_lines VALUES (1,1),(2,1),(3,3),(4,NULL);",
+    hidden: "INSERT INTO pr_items VALUES (5,'Axe');\nINSERT INTO pr_lines VALUES (5,4),(6,NULL);",
+    solution: same("SELECT i.name\nFROM pr_items i\nWHERE NOT EXISTS (SELECT 1 FROM pr_lines l WHERE l.item_id = i.id)\nORDER BY i.name"),
+    ordered: true,
+    hints: [
+      "You want items with **no** matching line, an anti-join. `NOT IN (SELECT item_id …)` looks natural, so check what a `NULL` in that list does to it.",
+      "`NOT EXISTS` with a correlated subquery never trips over `NULL`. A `LEFT JOIN … WHERE l.id IS NULL` works too.",
+      "`WHERE NOT EXISTS (SELECT 1 FROM pr_lines l WHERE l.item_id = i.id)`, then `ORDER BY name`.",
+    ],
+    codex: ["anti-join", "not-in-null"],
+    tables: ["pr_items", "pr_lines"],
+  },
+  {
+    id: "pr-paid-more",
+    title: "Paid More Than the Boss",
+    taunt: "Who earns more than their own manager? I compared everybody to the company average, and half the floor showed up.",
+    task: "`pr_emp(id, name, salary, mgr_id)`; `mgr_id` points at another row, or is `NULL` for the top boss. Return the `name` of every employee whose salary is **strictly higher than their direct manager's**, ordered by `name`.",
+    setup:
+      "CREATE TABLE pr_emp (id INTEGER PRIMARY KEY, name VARCHAR(10) NOT NULL, salary INTEGER NOT NULL, mgr_id INTEGER);\nINSERT INTO pr_emp VALUES (1,'Boss',100,NULL),(2,'Ann',120,1),(3,'Bo',80,1),(4,'Cy',110,2),(5,'Di',130,2);",
+    hidden: "INSERT INTO pr_emp VALUES (6,'Ed',200,5),(7,'Fay',150,3);",
+    solution: same("SELECT e.name\nFROM pr_emp e\nJOIN pr_emp m ON m.id = e.mgr_id\nWHERE e.salary > m.salary\nORDER BY e.name"),
+    ordered: true,
+    hints: [
+      "Each row needs to be compared with another row of the same table. That calls for a self-join.",
+      "Join the table to itself on `m.id = e.mgr_id`, with `e` for the employee and `m` for the manager. The boss has no manager and drops out of an inner join.",
+      "`… JOIN pr_emp m ON m.id = e.mgr_id WHERE e.salary > m.salary ORDER BY e.name`.",
+    ],
+    codex: ["self-join"],
+    tables: ["pr_emp"],
+  },
+  {
+    id: "pr-latest-status",
+    title: "Where Is My Order",
+    taunt: "The status log keeps every change. I asked for the current status per order and got whatever sorts last in the alphabet.",
+    task: "`pr_status(id, order_id, status, at_min)` is an append-only log; each order has one row per change, with distinct `at_min`. Return each order's **current status** (the row with the greatest `at_min`): `order_id`, `status`, ordered by `order_id`.",
+    setup:
+      "CREATE TABLE pr_status (id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL, status VARCHAR(12) NOT NULL, at_min INTEGER NOT NULL);\nINSERT INTO pr_status VALUES (1,10,'new',1),(2,10,'paid',5),(3,10,'shipped',9),(4,11,'new',2),(5,11,'cancelled',3),(6,12,'new',4);",
+    hidden: "INSERT INTO pr_status VALUES (7,12,'paid',6),(8,13,'paid',2),(9,13,'new',7);",
+    solution: same(
+      "SELECT order_id, status FROM (\n  SELECT order_id, status,\n         ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY at_min DESC) AS rn\n  FROM pr_status\n) t\nWHERE rn = 1\nORDER BY order_id",
+    ),
+    ordered: true,
+    hints: [
+      "`MAX(status)` picks the last value in **alphabetical** order, not the latest in time.",
+      "You need the whole latest row per order. Number each order's rows from newest to oldest and keep number 1.",
+      "`ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY at_min DESC)` in a subquery, then `WHERE rn = 1`.",
+    ],
+    codex: ["top-n-per-group", "ranking"],
+    tables: ["pr_status"],
+  },
+  {
+    id: "pr-mom",
+    title: "Month Over Month",
+    taunt: "Finance wants the change from last month. My report subtracts next month, so every drop looks like growth.",
+    task: "`pr_monthly(month_no, revenue)` has one row per month. Return `month_no`, `revenue` and `change`, the revenue **minus the previous month's revenue**, ordered by `month_no`. The first month has no previous one, so its `change` is `NULL`.",
+    setup:
+      "CREATE TABLE pr_monthly (month_no INTEGER PRIMARY KEY, revenue INTEGER NOT NULL);\nINSERT INTO pr_monthly VALUES (1,100),(2,130),(3,90),(4,90);",
+    hidden: "INSERT INTO pr_monthly VALUES (5,200),(6,150);",
+    solution: same("SELECT month_no, revenue, revenue - LAG(revenue) OVER (ORDER BY month_no) AS change\nFROM pr_monthly\nORDER BY month_no"),
+    ordered: true,
+    hints: [
+      "You need a value from another row of the same result: a window function that looks backwards.",
+      "`LAG(revenue)` gives the previous row's revenue in the window order, and `NULL` on the first row. `LEAD` looks the other way.",
+      "`revenue - LAG(revenue) OVER (ORDER BY month_no) AS change`. The `NULL` for month 1 falls out for free.",
+    ],
+    codex: ["lag-lead"],
+    tables: ["pr_monthly"],
+  },
+  {
+    id: "pr-share",
+    title: "Slice of the Budget",
+    taunt: "Show each department's share of total spend. My shares come out as whole numbers, and they never add up.",
+    task: "`pr_cost(id, dept, amount)`. Return `dept` and `pct`, the department's **percentage of the total spend rounded to 1 decimal** (for example 62.5), ordered by `pct` descending, then `dept`.",
+    setup:
+      "CREATE TABLE pr_cost (id INTEGER PRIMARY KEY, dept VARCHAR(10) NOT NULL, amount INTEGER NOT NULL);\nINSERT INTO pr_cost VALUES (1,'eng',200),(2,'eng',100),(3,'ops',130),(4,'hr',50);",
+    hidden: "INSERT INTO pr_cost VALUES (5,'hr',70);",
+    solution: same(
+      "SELECT dept, ROUND(100.0 * SUM(amount) / SUM(SUM(amount)) OVER (), 1) AS pct\nFROM pr_cost\nGROUP BY dept\nORDER BY pct DESC, dept",
+    ),
+    ordered: true,
+    hints: [
+      "Two levels of totals: one per department and one for everything. A window function can give the grand total next to grouped rows.",
+      "Aggregates run first, then windows run over the grouped rows, so `SUM(SUM(amount)) OVER ()` is the grand total. Watch integer division: start from `100.0`.",
+      "`ROUND(100.0 * SUM(amount) / SUM(SUM(amount)) OVER (), 1)` with `GROUP BY dept`.",
+    ],
+    codex: ["window-functions", "group-by"],
+    tables: ["pr_cost"],
+  },
 ];
 
 /** Plausible wrong attempts. Each runs, and each is graded wrong on the visible data. */
@@ -265,4 +376,10 @@ export const PRACTICE_NAIVE: Record<string, string> = {
     "SELECT region, MAX(CASE WHEN quarter = 1 THEN amount ELSE 0 END) AS q1, MAX(CASE WHEN quarter = 2 THEN amount ELSE 0 END) AS q2, MAX(CASE WHEN quarter = 3 THEN amount ELSE 0 END) AS q3, MAX(CASE WHEN quarter = 4 THEN amount ELSE 0 END) AS q4 FROM pr_qsales GROUP BY region ORDER BY region",
   "pr-median": "SELECT team, AVG(score) AS median FROM pr_scores GROUP BY team ORDER BY team",
   "pr-islands": "SELECT user_id, MIN(day) AS start_day, MAX(day) AS end_day, COUNT(*) AS len FROM pr_active GROUP BY user_id ORDER BY user_id, start_day",
+  "pr-second-pay": "SELECT salary AS second_pay FROM pr_pay ORDER BY salary DESC LIMIT 1 OFFSET 1",
+  "pr-never-ordered": "SELECT name FROM pr_items WHERE id NOT IN (SELECT item_id FROM pr_lines) ORDER BY name",
+  "pr-paid-more": "SELECT name FROM pr_emp WHERE salary > (SELECT AVG(salary) FROM pr_emp) ORDER BY name",
+  "pr-latest-status": "SELECT order_id, MAX(status) AS status FROM pr_status GROUP BY order_id ORDER BY order_id",
+  "pr-mom": "SELECT month_no, revenue, revenue - LEAD(revenue) OVER (ORDER BY month_no) AS change FROM pr_monthly ORDER BY month_no",
+  "pr-share": "SELECT dept, 100 * SUM(amount) / SUM(SUM(amount)) OVER () AS pct FROM pr_cost GROUP BY dept ORDER BY pct DESC, dept",
 };

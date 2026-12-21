@@ -16,8 +16,8 @@ const rows = async (id: string) => (await expectedFor(db, mission(id), "postgres
 
 describe("K2 practice missions", () => {
   it("has unique ids, valid codex references, hints and a naive query for each", () => {
-    expect(PRACTICE_MISSIONS.length).toBe(12);
-    expect(new Set(PRACTICE_MISSIONS.map((m) => m.id)).size).toBe(12);
+    expect(PRACTICE_MISSIONS.length).toBe(18);
+    expect(new Set(PRACTICE_MISSIONS.map((m) => m.id)).size).toBe(18);
     for (const m of PRACTICE_MISSIONS) {
       for (const c of m.codex) expect(CODEX.some((e) => e.id === c), c).toBe(true);
       expect(PRACTICE_NAIVE[m.id], m.id).toBeTruthy();
@@ -60,4 +60,15 @@ describe("K2 practice missions", () => {
   it("median interpolates for even counts", async () => expect(await rows("pr-median")).toEqual(["A:25", "B:7", "C:4"]));
   it("islands: three streaks for user 1, one for user 2", async () =>
     expect(await rows("pr-islands")).toEqual(["1:1:3:3", "1:5:6:2", "1:9:9:1", "2:4:5:2"]));
+  it("second pay ignores ties on the top value", async () => expect(await rows("pr-second-pay")).toEqual(["150"]));
+  it("second pay is NULL with one distinct salary", async () => {
+    const one = { ...mission("pr-second-pay"), id: "pr-second-pay#one", setup: "CREATE TABLE pr_pay (id INTEGER PRIMARY KEY, name VARCHAR(10) NOT NULL, salary INTEGER NOT NULL);\nINSERT INTO pr_pay VALUES (1,'A',5),(2,'B',5);", hidden: "" };
+    expect((await expectedFor(db, one, "postgres"))!.rows).toEqual([[null]]);
+  });
+  it("shelf warmers are Cap and Ink even with a NULL line", async () => expect(await rows("pr-never-ordered")).toEqual(["Cap", "Ink"]));
+  it("paid more than the boss: Ann and Di", async () => expect(await rows("pr-paid-more")).toEqual(["Ann", "Di"]));
+  it("latest status per order", async () => expect(await rows("pr-latest-status")).toEqual(["10:shipped", "11:cancelled", "12:new"]));
+  it("month over month has NULL first", async () =>
+    expect(await rows("pr-mom")).toEqual(["1:100:null", "2:130:30", "3:90:-40", "4:90:0"]));
+  it("shares are fractional percentages", async () => expect(await rows("pr-share")).toEqual(["eng:62.5", "ops:27.1", "hr:10.4"]));
 });
