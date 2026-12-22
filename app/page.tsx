@@ -12,6 +12,7 @@ import { sqlClient } from "@/lib/db/client";
 import { caughtCount } from "@/game/engine/querydex";
 import { FIX_MISSIONS } from "@/content/chapters/fix";
 import { PRACTICE_MISSIONS } from "@/content/chapters/practice";
+import { DIALECT_MISSIONS } from "@/content/chapters/dialects";
 import { SpriteCanvas } from "@/components/sprites/SpriteCanvas";
 import { starterSprite, starterStageOf } from "@/game/sprites/roster";
 import { level, resetSave, unlockedChapters, updateSave, useSave } from "@/lib/save";
@@ -27,6 +28,7 @@ const FLOATERS = FLOATER_WORDS.map((t, i) => ({ t, x: rand(i + 1) * 100, y: rand
 
 const INTERVIEW_IDS = new Set(QUESTIONS.map((q) => q.id));
 const PRACTICE_IDS = new Set(PRACTICE_MISSIONS.map((m) => m.id));
+const DIALECT_IDS = new Set(DIALECT_MISSIONS.map((m) => m.id));
 const FIX_IDS = new Set(FIX_MISSIONS.map((m) => m.id));
 
 export default function Home() {
@@ -51,6 +53,7 @@ export default function Home() {
     { href: "/versus", title: "Versus (hot-seat)", sub: "Two mages, one keyboard", color: "#f472b6", glyph: "⚔" },
     { href: "/fix", title: "Fix the Query", sub: `${save.fixed.filter((id) => FIX_IDS.has(id)).length}/${FIX_MISSIONS.length} bugs squashed`, color: "#f43f5e", glyph: "🛠" },
     { href: "/practice", title: "Practice Desk", sub: `${save.solved.filter((id) => PRACTICE_IDS.has(id)).length}/${PRACTICE_MISSIONS.length} tickets solved`, color: "#38bdf8", glyph: "🎫" },
+    { href: "/dialects", title: "Dialect Dojo", sub: `${save.solved.filter((id) => DIALECT_IDS.has(id)).length}/${DIALECT_MISSIONS.length} PostgreSQL and Oracle pairs`, color: "#f87171", glyph: "⇄" },
     { href: "/sandbox", title: "Sandbox", sub: "Free SQL playground", color: "#60a5fa", glyph: "⌨" },
     { href: "/codex", title: "Codex", sub: `${save.codex.length}/${CODEX.length} entries unlocked: definitions, both dialects, enterprise use, quizzes`, color: "#a78bfa", glyph: "📖", wide: true },
     { href: "/querydex", title: "Querydex", sub: `${caughtCount(save.dex)}/${CHAPTERS.length} bosses captured`, color: "#e0a030", glyph: "◫" },

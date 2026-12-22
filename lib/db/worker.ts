@@ -9,6 +9,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { ALL_MISSIONS } from "@/content/chapters";
 import { FIX_MISSIONS } from "@/content/chapters/fix";
 import { PRACTICE_MISSIONS } from "@/content/chapters/practice";
+import { DIALECT_MISSIONS } from "@/content/chapters/dialects";
 import { SQL_MISSIONS } from "@/content/interview/sql";
 import { SCHEMA_SPECS } from "@/content/interview/schemaScenarios";
 import { gradeSchema } from "../dbms/schemaDesign";
@@ -41,7 +42,7 @@ ready.then(
 );
 
 function mission(id: string) {
-  const m = ALL_MISSIONS.find((x) => x.id === id) ?? FIX_MISSIONS.find((x) => x.id === id) ?? PRACTICE_MISSIONS.find((x) => x.id === id) ?? SQL_MISSIONS.find((x) => x.id === id);
+  const m = ALL_MISSIONS.find((x) => x.id === id) ?? FIX_MISSIONS.find((x) => x.id === id) ?? PRACTICE_MISSIONS.find((x) => x.id === id) ?? DIALECT_MISSIONS.find((x) => x.id === id) ?? SQL_MISSIONS.find((x) => x.id === id);
   if (!m) throw new Error(`Unknown mission ${id}`);
   return m;
 }

@@ -1135,3 +1135,11 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: lint, typecheck, full test suite, build, build:pages. Both dialect references pass (Oracle form through the repo transpiler on PGlite, not real Oracle). Playwright on the static export at 1280x800 and iPhone 14: solved "Merge the Busy Blocks" in the UI, 1/24 shown, win card and MATCH visible, no console errors, no horizontal overflow; screenshots inspected.
 - Known gaps: the other 5 new missions were not driven through the UI.
 - Next: K3a (Oracle track, first dialect-pair missions).
+
+## 2026-12-23 - K3a: Dialect Dojo, first five PostgreSQL/Oracle pairs
+
+- Split K3 into K3a-K3c.
+- Added `content/chapters/dialects.ts` (`DECODE` and `NULL`, top-3 with `ROWNUM` after sorting, `ADD_MONTHS`, `CONNECT BY` org tree, days from `DUAL` with `CONNECT BY LEVEL`), `/dialects` page on the shared `MissionDesk`, worker lookup and menu card. Progress uses the existing `save.solved`, so old saves load unchanged.
+- Verified: lint, typecheck, 1090 tests, build, build:pages. In `tests/dialectMissions.test.ts` both forms pass on visible and hidden data and the naive query for each dialect fails. Oracle forms run through the repo transpiler on PGlite, not real Oracle. Playwright at 1280x800 and iPhone 14: solved the `CONNECT BY` ticket in Oracle mode, menu card shows 0/5, no console errors, no horizontal overflow; screenshots inspected. The route is in the service-worker precache.
+- Known gaps: the emulator's `ADD_MONTHS` does not reproduce Oracle's last-day-of-month rule (the data avoids the cases that differ, and the hint says so). The home page blurb still says "twelve bosses" although there are sixteen chapters.
+- Next: K3b.
