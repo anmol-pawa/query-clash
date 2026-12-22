@@ -3,9 +3,9 @@ import type { Mission } from "../types";
 const same = (sql: string) => ({ postgres: sql, oracle: sql });
 
 /**
- * K2 mission count push, batches a, b and c: eighteen screens real products run (dedupe, running balance, top-N per group,
- * funnel, lapsed customers, rolling window; retention, sessions, overlap, pivot, median, islands; runner-up, anti-join, self-join, latest row, month over month, share of total). Tables are prefixed `pr_`. Each has hidden data and a naive query
- * in `PRACTICE_NAIVE` that tests assert fails. Not yet wired into a chapter or mode.
+ * K2 mission count push, batches a to d: twenty-four screens real products run (dedupe, running balance, top-N per group,
+ * funnel, lapsed customers, rolling window; retention, sessions, overlap, pivot, median, islands; runner-up, anti-join, self-join, latest row, month over month, share of total; mutual pairs, missing bonus, bought-everything, price on the day, merged intervals, peak concurrency). Tables are prefixed `pr_`. Each has hidden data and a naive query
+ * in `PRACTICE_NAIVE` that tests assert fails. Played in `/practice`.
  * Oracle forms run through the repo's transpiler on PGlite, not on real Oracle.
  */
 export const PRACTICE_MISSIONS: Mission[] = [
@@ -356,6 +356,126 @@ export const PRACTICE_MISSIONS: Mission[] = [
     codex: ["window-functions", "group-by"],
     tables: ["pr_cost"],
   },
+  {
+    id: "pr-mutual",
+    title: "Friends Both Ways",
+    taunt: "Show me who follows each other. My report lists every friendship twice, so the growth team thinks we doubled overnight.",
+    task: "`pr_follows(follower, followee)` holds one row per follow (ids of users, no repeated rows). Return each **mutual pair** (both follow each other) exactly **once**, as `user_a`, `user_b` with `user_a` the smaller id, ordered by `user_a`, then `user_b`.",
+    setup:
+      "CREATE TABLE pr_follows (follower INTEGER NOT NULL, followee INTEGER NOT NULL, PRIMARY KEY (follower, followee));\nINSERT INTO pr_follows VALUES (1,2),(2,1),(1,3),(3,4),(4,3),(5,1);",
+    hidden: "INSERT INTO pr_follows VALUES (5,2),(2,5),(6,6),(4,1);",
+    solution: same(
+      "SELECT a.follower AS user_a, a.followee AS user_b\nFROM pr_follows a\nJOIN pr_follows b ON b.follower = a.followee AND b.followee = a.follower\nWHERE a.follower < a.followee\nORDER BY user_a, user_b",
+    ),
+    ordered: true,
+    hints: [
+      "A mutual follow is two rows that mirror each other. Join the table to itself.",
+      "Match `b.follower = a.followee` **and** `b.followee = a.follower`. That finds every pair from both ends.",
+      "Keep one end only with `WHERE a.follower < a.followee`. It also drops anyone who follows themselves.",
+    ],
+    codex: ["self-join"],
+    tables: ["pr_follows"],
+  },
+  {
+    id: "pr-low-bonus",
+    title: "The Missing Bonus",
+    taunt: "Who is owed a top-up? I listed the small bonuses and forgot everyone who never got one at all.",
+    task: "`pr_crew(id, name)` and `pr_bonus(crew_id, amount)`; a person has at most one bonus row. Return `name` and `amount` for everyone whose bonus is **below 1000 or who has no bonus** (their `amount` is `NULL`), ordered by `name`.",
+    setup:
+      "CREATE TABLE pr_crew (id INTEGER PRIMARY KEY, name VARCHAR(10) NOT NULL);\nCREATE TABLE pr_bonus (crew_id INTEGER PRIMARY KEY, amount INTEGER NOT NULL);\nINSERT INTO pr_crew VALUES (1,'Ann'),(2,'Bo'),(3,'Cy'),(4,'Di');\nINSERT INTO pr_bonus VALUES (1,2000),(2,500),(4,1000);",
+    hidden: "INSERT INTO pr_crew VALUES (5,'Ed'),(6,'Al');\nINSERT INTO pr_bonus VALUES (6,999);",
+    solution: same(
+      "SELECT c.name, b.amount\nFROM pr_crew c\nLEFT JOIN pr_bonus b ON b.crew_id = c.id\nWHERE b.amount < 1000 OR b.amount IS NULL\nORDER BY c.name",
+    ),
+    ordered: true,
+    hints: [
+      "An inner join only keeps people who have a bonus row. Which join keeps everyone?",
+      "After a `LEFT JOIN`, people without a bonus have `NULL` in `amount`, and `NULL < 1000` is not true.",
+      "`LEFT JOIN pr_bonus … WHERE b.amount < 1000 OR b.amount IS NULL`.",
+    ],
+    codex: ["outer-join", "null"],
+    tables: ["pr_crew", "pr_bonus"],
+  },
+  {
+    id: "pr-bought-all",
+    title: "Collected the Whole Set",
+    taunt: "Reward the customers who bought the entire catalogue. My query rewarded someone who bought the same mug three times.",
+    task: "`pr_catalog(id, name)` lists the products and `pr_buys_log(id, customer, product_id)` lists purchases (repeats happen; every `product_id` is in the catalogue). Return each `customer` who has bought **every** product in the catalogue, ordered by `customer`.",
+    setup:
+      "CREATE TABLE pr_catalog (id INTEGER PRIMARY KEY, name VARCHAR(10) NOT NULL);\nCREATE TABLE pr_buys_log (id INTEGER PRIMARY KEY, customer VARCHAR(10) NOT NULL, product_id INTEGER NOT NULL);\nINSERT INTO pr_catalog VALUES (1,'mug'),(2,'cap'),(3,'pin');\nINSERT INTO pr_buys_log VALUES (1,'Ann',1),(2,'Ann',2),(3,'Ann',3),(4,'Bo',1),(5,'Bo',1),(6,'Bo',1),(7,'Cy',1),(8,'Cy',2);",
+    hidden: "INSERT INTO pr_buys_log VALUES (9,'Di',3),(10,'Di',2),(11,'Di',1),(12,'Di',1),(13,'Ed',2),(14,'Ed',2),(15,'Ed',3);",
+    solution: same(
+      "SELECT customer\nFROM pr_buys_log\nGROUP BY customer\nHAVING COUNT(DISTINCT product_id) = (SELECT COUNT(*) FROM pr_catalog)\nORDER BY customer",
+    ),
+    ordered: true,
+    hints: [
+      "'Every product' means a customer's set of products is as large as the catalogue.",
+      "Group by `customer` and compare a count in `HAVING` with `(SELECT COUNT(*) FROM pr_catalog)`.",
+      "Count **different** products: `HAVING COUNT(DISTINCT product_id) = (SELECT COUNT(*) FROM pr_catalog)`. `COUNT(*)` counts repeat purchases.",
+    ],
+    codex: ["having", "aggregates", "scalar-subquery"],
+    tables: ["pr_catalog", "pr_buys_log"],
+  },
+  {
+    id: "pr-asof",
+    title: "The Price on the Day",
+    taunt: "Bill every sale at the price that applied that day. My invoice has more lines than there were sales.",
+    task: "`pr_prices(product, from_day, price)` records price changes: a price applies from `from_day` until the next change. `pr_sold(id, product, day, qty)` lists sales; every sale has a price in effect. Return each sale's `id` and `total` (`qty` times the price in effect on its `day`), ordered by `id`.",
+    setup:
+      "CREATE TABLE pr_prices (product VARCHAR(5) NOT NULL, from_day INTEGER NOT NULL, price INTEGER NOT NULL, PRIMARY KEY (product, from_day));\nCREATE TABLE pr_sold (id INTEGER PRIMARY KEY, product VARCHAR(5) NOT NULL, day INTEGER NOT NULL, qty INTEGER NOT NULL);\nINSERT INTO pr_prices VALUES ('tea',1,10),('tea',5,12),('tea',9,11),('jam',1,30),('jam',7,35);\nINSERT INTO pr_sold VALUES (1,'tea',2,1),(2,'tea',5,2),(3,'tea',10,3),(4,'jam',6,1),(5,'jam',8,2);",
+    hidden: "INSERT INTO pr_sold VALUES (6,'tea',8,1),(7,'jam',7,1),(8,'tea',1,4);",
+    solution: same(
+      "SELECT s.id, s.qty * p.price AS total\nFROM pr_sold s\nJOIN pr_prices p ON p.product = s.product\n AND p.from_day = (SELECT MAX(p2.from_day) FROM pr_prices p2\n                   WHERE p2.product = s.product AND p2.from_day <= s.day)\nORDER BY s.id",
+    ),
+    ordered: true,
+    hints: [
+      "Joining on `from_day <= day` matches every earlier price, not only the current one.",
+      "Among the price rows at or before the sale day, you want the one with the greatest `from_day`.",
+      "Add `p.from_day = (SELECT MAX(p2.from_day) FROM pr_prices p2 WHERE p2.product = s.product AND p2.from_day <= s.day)`. A `ROW_NUMBER()` per sale works too.",
+    ],
+    codex: ["correlated-subquery", "inner-join"],
+    tables: ["pr_prices", "pr_sold"],
+  },
+  {
+    id: "pr-merge",
+    title: "Merge the Busy Blocks",
+    taunt: "Collapse the calendar into busy blocks. A short meeting inside a long one split my block in two.",
+    task: "`pr_spans(id, start_min, end_min)` holds meetings as half-open intervals `[start_min, end_min)`. **Merge** all meetings that overlap or touch and return one row per busy block: `start_min`, `end_min`, ordered by `start_min`.",
+    setup:
+      "CREATE TABLE pr_spans (id INTEGER PRIMARY KEY, start_min INTEGER NOT NULL, end_min INTEGER NOT NULL);\nINSERT INTO pr_spans VALUES (1,0,60),(2,10,20),(3,30,40),(4,60,75),(5,90,100);",
+    hidden: "INSERT INTO pr_spans VALUES (6,95,130),(7,200,210),(8,98,99),(9,120,125);",
+    solution: same(
+      "SELECT MIN(start_min) AS start_min, MAX(end_min) AS end_min\nFROM (\n  SELECT start_min, end_min, SUM(is_new) OVER (ORDER BY start_min, id) AS block\n  FROM (\n    SELECT id, start_min, end_min,\n           CASE WHEN start_min <= MAX(end_min) OVER (ORDER BY start_min, id\n                  ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) THEN 0 ELSE 1 END AS is_new\n    FROM pr_spans\n  ) f\n) g\nGROUP BY block\nORDER BY start_min",
+    ),
+    ordered: true,
+    hints: [
+      "Sort by start. A meeting opens a new block only if it starts after **everything** before it has ended.",
+      "The previous row's end is not enough. Take the running `MAX(end_min)` over all earlier rows (`ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING`).",
+      "Flag each new block with 1, turn the flags into block numbers with a running `SUM`, then `GROUP BY` the block and take `MIN(start_min)`, `MAX(end_min)`.",
+    ],
+    codex: ["window-frames", "running-totals"],
+    tables: ["pr_spans"],
+  },
+  {
+    id: "pr-peak",
+    title: "Peak Load",
+    taunt: "How many calls were live at once, at worst? I counted everything that overlapped the longest call and bought far too many lines.",
+    task: "`pr_calls(id, start_min, end_min)` holds calls as half-open intervals `[start_min, end_min)`, so a call ending at minute 20 does not overlap one starting at 20. Return one row, `peak`: the **largest number of calls in progress at the same moment**.",
+    setup:
+      "CREATE TABLE pr_calls (id INTEGER PRIMARY KEY, start_min INTEGER NOT NULL, end_min INTEGER NOT NULL);\nINSERT INTO pr_calls VALUES (1,0,100),(2,10,20),(3,20,30),(4,40,50);",
+    hidden: "INSERT INTO pr_calls VALUES (5,45,60),(6,47,48),(7,100,110);",
+    solution: same(
+      "SELECT MAX(live) AS peak\nFROM (\n  SELECT SUM(delta) OVER (ORDER BY at_min, delta) AS live\n  FROM (\n    SELECT start_min AS at_min, 1 AS delta FROM pr_calls\n    UNION ALL\n    SELECT end_min, -1 FROM pr_calls\n  ) e\n) r",
+    ),
+    ordered: true,
+    hints: [
+      "The number of live calls only changes when a call starts or ends.",
+      "Turn each call into two events, `+1` at its start and `-1` at its end (`UNION ALL`), then take a running sum over time.",
+      "Order the running sum by time **and** delta, so ends come before starts at the same minute, then take `MAX`.",
+    ],
+    codex: ["running-totals", "set-operators"],
+    tables: ["pr_calls"],
+  },
 ];
 
 /** Plausible wrong attempts. Each runs, and each is graded wrong on the visible data. */
@@ -382,4 +502,10 @@ export const PRACTICE_NAIVE: Record<string, string> = {
   "pr-latest-status": "SELECT order_id, MAX(status) AS status FROM pr_status GROUP BY order_id ORDER BY order_id",
   "pr-mom": "SELECT month_no, revenue, revenue - LEAD(revenue) OVER (ORDER BY month_no) AS change FROM pr_monthly ORDER BY month_no",
   "pr-share": "SELECT dept, 100 * SUM(amount) / SUM(SUM(amount)) OVER () AS pct FROM pr_cost GROUP BY dept ORDER BY pct DESC, dept",
+  "pr-mutual": "SELECT a.follower AS user_a, a.followee AS user_b FROM pr_follows a JOIN pr_follows b ON b.follower = a.followee AND b.followee = a.follower ORDER BY user_a, user_b",
+  "pr-low-bonus": "SELECT c.name, b.amount FROM pr_crew c JOIN pr_bonus b ON b.crew_id = c.id WHERE b.amount < 1000 ORDER BY c.name",
+  "pr-bought-all": "SELECT customer FROM pr_buys_log GROUP BY customer HAVING COUNT(*) = (SELECT COUNT(*) FROM pr_catalog) ORDER BY customer",
+  "pr-asof": "SELECT s.id, s.qty * p.price AS total FROM pr_sold s JOIN pr_prices p ON p.product = s.product AND p.from_day <= s.day ORDER BY s.id",
+  "pr-merge": "SELECT MIN(start_min) AS start_min, MAX(end_min) AS end_min FROM (SELECT start_min, end_min, SUM(is_new) OVER (ORDER BY start_min, id) AS block FROM (SELECT id, start_min, end_min, CASE WHEN start_min <= LAG(end_min) OVER (ORDER BY start_min, id) THEN 0 ELSE 1 END AS is_new FROM pr_spans) f) g GROUP BY block ORDER BY start_min",
+  "pr-peak": "SELECT MAX(c) AS peak FROM (SELECT a.id, COUNT(*) AS c FROM pr_calls a JOIN pr_calls b ON a.start_min < b.end_min AND b.start_min < a.end_min GROUP BY a.id) t",
 };

@@ -2,6 +2,10 @@
 
 Each hourly routine run appends an entry: date (IST), task, what changed, how it was verified, and what's next.
 
+## NEEDS OWNER APPROVAL
+
+- Open Dependabot PR #1 (`chore(deps): bump the all group with 14 updates`): the builder has not merged it. Review and merge or close it.
+
 ## 2026-10-12: planning
 - Added CLAUDE.md (run protocol, art quality bar, rules) and ROADMAP.md. The hourly routine starts from the first unchecked task.
 
@@ -1122,3 +1126,12 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: `tests/practiceMissions.test.ts` (38 tests): both dialect references pass (Oracle form through the repo transpiler on PGlite, not real Oracle), each naive query runs and fails on visible and on hidden data, expected rows asserted, and the `NULL` runner-up case. lint, typecheck, 1070 tests, build, build:pages pass. Playwright on the static export at 1280x800 and iPhone 14: `/practice` shows 0/18, no console errors, no horizontal overflow; the screenshot was inspected.
 - Known gaps: the 6 new missions were not driven through the UI by hand beyond the list rendering (the same MissionDesk as K2z). CI and the Pages deploy were not confirmed: no Actions access in this session.
 - Next: K2d (six more practice missions), then K3 (Oracle track).
+
+## 2026-12-23 - K2d: six more practice missions, K2 complete (130 playable)
+
+- Hygiene: no stale lock. `add_repo` was not available; the repo was already cloned. Left alone: `dependabot/npm_and_yarn/all-43b338bc1a` (open PR #1, see NEEDS OWNER APPROVAL) and `gh-pages`.
+- Added to `content/chapters/practice.ts` (now 24): mutual follow pairs, missing-or-low bonus (`LEFT JOIN` plus `IS NULL`), bought every product (relational division), price in effect on the sale day, merged intervals (running `MAX(end)`), peak concurrent calls (event sweep). Roughly 2 easy, 2 medium, 2 hard by judgement (missions carry no difficulty field). Each has hidden data and a naive query that fails.
+- K2 target met: 96 chapter + 10 fix + 24 practice = 130; a test keeps it at 120 or more.
+- Verified: lint, typecheck, full test suite, build, build:pages. Both dialect references pass (Oracle form through the repo transpiler on PGlite, not real Oracle). Playwright on the static export at 1280x800 and iPhone 14: solved "Merge the Busy Blocks" in the UI, 1/24 shown, win card and MATCH visible, no console errors, no horizontal overflow; screenshots inspected.
+- Known gaps: the other 5 new missions were not driven through the UI.
+- Next: K3a (Oracle track, first dialect-pair missions).

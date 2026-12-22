@@ -16,4 +16,7 @@ describe("practice mode wiring", () => {
       expect(m.codex.length).toBeGreaterThan(0);
     }
   });
+  it("keeps at least 120 playable SQL missions across chapters, /fix and /practice (K2)", () => {
+    expect(ALL_MISSIONS.length + FIX_MISSIONS.length + PRACTICE_MISSIONS.length).toBeGreaterThanOrEqual(120);
+  });
 });

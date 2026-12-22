@@ -16,8 +16,8 @@ const rows = async (id: string) => (await expectedFor(db, mission(id), "postgres
 
 describe("K2 practice missions", () => {
   it("has unique ids, valid codex references, hints and a naive query for each", () => {
-    expect(PRACTICE_MISSIONS.length).toBe(18);
-    expect(new Set(PRACTICE_MISSIONS.map((m) => m.id)).size).toBe(18);
+    expect(PRACTICE_MISSIONS.length).toBe(24);
+    expect(new Set(PRACTICE_MISSIONS.map((m) => m.id)).size).toBe(24);
     for (const m of PRACTICE_MISSIONS) {
       for (const c of m.codex) expect(CODEX.some((e) => e.id === c), c).toBe(true);
       expect(PRACTICE_NAIVE[m.id], m.id).toBeTruthy();
@@ -71,4 +71,11 @@ describe("K2 practice missions", () => {
   it("month over month has NULL first", async () =>
     expect(await rows("pr-mom")).toEqual(["1:100:null", "2:130:30", "3:90:-40", "4:90:0"]));
   it("shares are fractional percentages", async () => expect(await rows("pr-share")).toEqual(["eng:62.5", "ops:27.1", "hr:10.4"]));
+  it("mutual pairs appear once", async () => expect(await rows("pr-mutual")).toEqual(["1:2", "3:4"]));
+  it("low or missing bonus: Bo and Cy", async () => expect(await rows("pr-low-bonus")).toEqual(["Bo:500", "Cy:null"]));
+  it("only Ann bought the whole catalogue", async () => expect(await rows("pr-bought-all")).toEqual(["Ann"]));
+  it("sales use the price in effect on the day", async () =>
+    expect(await rows("pr-asof")).toEqual(["1:10", "2:24", "3:33", "4:30", "5:70"]));
+  it("nested and touching meetings merge", async () => expect(await rows("pr-merge")).toEqual(["0:75", "90:100"]));
+  it("peak is 2: a call ending at 20 does not meet one starting at 20", async () => expect(await rows("pr-peak")).toEqual(["2"]));
 });
