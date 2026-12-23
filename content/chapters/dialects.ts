@@ -3,6 +3,7 @@ import type { Mission } from "../types";
 /**
  * K3 Oracle track: dialect pairs. Batch a: DECODE and NULL, ROWNUM, ADD_MONTHS, CONNECT BY, row generators.
  * Batch b: PIVOT, MERGE, NVL/NVL2, FETCH FIRST WITH TIES, date arithmetic. UNPIVOT is not emulated, so no mission needs it.
+ * Batch c: ROW_NUMBER vs DISTINCT ON, LISTAGG, MINUS, SYS_CONNECT_BY_PATH, the (+) outer join.
  * The two `solution` forms differ on purpose. Tables are prefixed `dx_`.
  * Oracle forms run through the repo's transpiler on PGlite, not on real Oracle.
  */
@@ -229,6 +230,114 @@ export const DIALECT_MISSIONS: Mission[] = [
     codex: ["date-literals"],
     tables: ["dx_bills"],
   },
+  {
+    id: "dx-latest-reading",
+    title: "The Latest Word",
+    taunt: "I wanted each sensor's newest reading. I got the newest date and somebody else's highest value.",
+    task: "`dx_readings(id, sensor, read_on, value)`. Return `sensor`, `read_on` and `value` from **each sensor's newest row** (no sensor has two readings on one day), ordered by `sensor`. PostgreSQL has `DISTINCT ON`; in Oracle mode use the analytic `ROW_NUMBER()`.",
+    setup:
+      "CREATE TABLE dx_readings (id INTEGER PRIMARY KEY, sensor VARCHAR(5) NOT NULL, read_on DATE NOT NULL, value INTEGER NOT NULL);\nINSERT INTO dx_readings VALUES (1,'A',DATE '2026-05-01',90),(2,'A',DATE '2026-05-03',40),(3,'B',DATE '2026-05-02',55),(4,'B',DATE '2026-05-01',70);",
+    hidden: "INSERT INTO dx_readings VALUES (5,'C',DATE '2026-04-30',12),(6,'A',DATE '2026-05-02',99),(7,'B',DATE '2026-05-04',5);",
+    solution: {
+      postgres: "SELECT DISTINCT ON (sensor) sensor, read_on, value\nFROM dx_readings\nORDER BY sensor, read_on DESC",
+      oracle:
+        "SELECT sensor, read_on, value\nFROM (\n  SELECT sensor, read_on, value,\n         ROW_NUMBER() OVER (PARTITION BY sensor ORDER BY read_on DESC) AS rn\n  FROM dx_readings\n)\nWHERE rn = 1\nORDER BY sensor",
+    },
+    ordered: true,
+    hints: [
+      "`MAX(read_on)` and `MAX(value)` can come from two different rows.",
+      "Rank the rows within each sensor by date, newest first, and keep the whole first row.",
+      "PostgreSQL: `SELECT DISTINCT ON (sensor) … ORDER BY sensor, read_on DESC`. Oracle: `ROW_NUMBER() OVER (PARTITION BY sensor ORDER BY read_on DESC)` in a subquery, then `rn = 1`.",
+    ],
+    codex: ["top-n-per-group", "window-functions"],
+    tables: ["dx_readings"],
+  },
+  {
+    id: "dx-listagg",
+    title: "Roll Call, One Line",
+    taunt: "I asked for each crew on one line, alphabetically. I got them in the order they were hired.",
+    task: "`dx_crew(id, team, name)`. Return `team` and `members`: the team's names joined with `,` (no spaces) in **alphabetical order**, one row per team, ordered by `team`. PostgreSQL has `STRING_AGG`; in Oracle mode use `LISTAGG`.",
+    setup:
+      "CREATE TABLE dx_crew (id INTEGER PRIMARY KEY, team VARCHAR(5) NOT NULL, name VARCHAR(10) NOT NULL);\nINSERT INTO dx_crew VALUES (1,'red','Zed'),(2,'red','Amy'),(3,'blue','Noa'),(4,'blue','Ben');",
+    hidden: "INSERT INTO dx_crew VALUES (5,'red','Kim'),(6,'gold','Uma');",
+    solution: {
+      postgres: "SELECT team, STRING_AGG(name, ',' ORDER BY name) AS members\nFROM dx_crew\nGROUP BY team\nORDER BY team",
+      oracle: "SELECT team, LISTAGG(name, ',') WITHIN GROUP (ORDER BY name) AS members\nFROM dx_crew\nGROUP BY team\nORDER BY team",
+    },
+    ordered: true,
+    hints: [
+      "The order inside the joined string is separate from the order of the output rows.",
+      "Give the aggregate its own ordering by name.",
+      "PostgreSQL: `STRING_AGG(name, ',' ORDER BY name)`. Oracle: `LISTAGG(name, ',') WITHIN GROUP (ORDER BY name)`.",
+    ],
+    codex: ["group-by", "aggregates"],
+    tables: ["dx_crew"],
+  },
+  {
+    id: "dx-minus",
+    title: "The No-Shows",
+    taunt: "Who was invited and never came? My query says everyone came. The room was half empty.",
+    task: "`dx_invited(email)` may repeat an address; `dx_attended(email)` may contain `NULL` (an unreadable badge). Return each invited `email` that never attended, **once** (any row order). PostgreSQL has `EXCEPT`; in Oracle mode use `MINUS`.",
+    setup:
+      "CREATE TABLE dx_invited (email VARCHAR(20) NOT NULL);\nCREATE TABLE dx_attended (email VARCHAR(20));\nINSERT INTO dx_invited VALUES ('a@x.io'),('b@x.io'),('b@x.io'),('c@x.io');\nINSERT INTO dx_attended VALUES ('a@x.io'),(NULL);",
+    hidden: "INSERT INTO dx_invited VALUES ('d@x.io'),('e@x.io'),('e@x.io');\nINSERT INTO dx_attended VALUES ('d@x.io'),('z@x.io');",
+    solution: {
+      postgres: "SELECT email FROM dx_invited\nEXCEPT\nSELECT email FROM dx_attended",
+      oracle: "SELECT email FROM dx_invited\nMINUS\nSELECT email FROM dx_attended",
+    },
+    hints: [
+      "`x NOT IN (…, NULL)` is never true.",
+      "A set difference compares whole rows, removes duplicates and is not tripped up by the `NULL`. `NOT EXISTS` with `DISTINCT` works too.",
+      "`SELECT email FROM dx_invited EXCEPT SELECT email FROM dx_attended`; in Oracle the operator is spelled `MINUS` (21c also accepts `EXCEPT`).",
+    ],
+    codex: ["set-operators", "null-functions"],
+    tables: ["dx_invited", "dx_attended"],
+  },
+  {
+    id: "dx-path",
+    title: "Breadcrumbs",
+    taunt: "Every category needs its full path. Mine only remembers its parent.",
+    task: "`dx_cats(id, name, parent_id)`. Return `name` and `path` for **every** category, where `path` starts at the root and puts `/` before each name, e.g. `/Gear/Camp` (any row order). In Oracle mode try `SYS_CONNECT_BY_PATH`.",
+    setup:
+      "CREATE TABLE dx_cats (id INTEGER PRIMARY KEY, name VARCHAR(10) NOT NULL, parent_id INTEGER);\nINSERT INTO dx_cats VALUES (1,'Gear',NULL),(2,'Camp',1),(3,'Tents',2),(4,'Food',NULL);",
+    hidden: "INSERT INTO dx_cats VALUES (5,'Dome',3),(6,'Dried',4),(7,'Lamps',2);",
+    solution: {
+      postgres:
+        "WITH RECURSIVE tree (id, name, path) AS (\n  SELECT id, name, '/' || name FROM dx_cats WHERE parent_id IS NULL\n  UNION ALL\n  SELECT c.id, c.name, t.path || '/' || c.name FROM dx_cats c JOIN tree t ON c.parent_id = t.id\n)\nSELECT name, path FROM tree",
+      oracle:
+        "SELECT name, SYS_CONNECT_BY_PATH(name, '/') AS path\nFROM dx_cats\nSTART WITH parent_id IS NULL\nCONNECT BY PRIOR id = parent_id",
+    },
+    hints: [
+      "The depth is not fixed, so no fixed number of self-joins is enough.",
+      "Start at the roots and extend each path by one child at a time.",
+      "Oracle: `SYS_CONNECT_BY_PATH(name, '/')` with `START WITH parent_id IS NULL CONNECT BY PRIOR id = parent_id`. PostgreSQL: `WITH RECURSIVE`, concatenating the path with `||`.",
+    ],
+    codex: ["connect-by", "recursive-cte"],
+    tables: ["dx_cats"],
+  },
+  {
+    id: "dx-plus-join",
+    title: "Reading the Plus Sign",
+    taunt: "I inherited a query full of (+). I 'tidied' one of them away and two teams disappeared.",
+    task: "`dx_teams(id, name)` and `dx_players(id, team_id, active)`. Return `name` and `active_players` (the count of players with `active = 1`) for **every** team, including 0, ordered by `name`. In Oracle mode practise the legacy `(+)` outer join you will meet in old code.",
+    setup:
+      "CREATE TABLE dx_teams (id INTEGER PRIMARY KEY, name VARCHAR(10) NOT NULL);\nCREATE TABLE dx_players (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL, active INTEGER NOT NULL);\nINSERT INTO dx_teams VALUES (1,'Ants'),(2,'Bats'),(3,'Cats');\nINSERT INTO dx_players VALUES (1,1,1),(2,1,1),(3,1,0),(4,2,0);",
+    hidden: "INSERT INTO dx_teams VALUES (4,'Dogs'),(5,'Eels');\nINSERT INTO dx_players VALUES (5,5,1),(6,3,0);",
+    solution: {
+      postgres:
+        "SELECT t.name, COUNT(p.id) AS active_players\nFROM dx_teams t\nLEFT JOIN dx_players p ON p.team_id = t.id AND p.active = 1\nGROUP BY t.id, t.name\nORDER BY t.name",
+      oracle:
+        "SELECT t.name, COUNT(p.id) AS active_players\nFROM dx_teams t, dx_players p\nWHERE p.team_id(+) = t.id\n  AND p.active(+) = 1\nGROUP BY t.id, t.name\nORDER BY t.name",
+    },
+    ordered: true,
+    hints: [
+      "A filter on the optional table applied after the join throws away the rows the join just preserved.",
+      "`(+)` marks the side that may be missing. Every condition on that table needs it; in ANSI form those conditions belong in `ON`.",
+      "Oracle: `WHERE p.team_id(+) = t.id AND p.active(+) = 1`. PostgreSQL: `LEFT JOIN dx_players p ON p.team_id = t.id AND p.active = 1`. Count `p.id`, not `*`.",
+    ],
+    codex: ["outer-join"],
+    tables: ["dx_teams", "dx_players"],
+  },
 ];
 
 /** Plausible wrong attempts in each dialect where the trap differs. Each runs and is graded wrong. */
@@ -253,6 +362,17 @@ export const DIALECT_NAIVE: Record<string, { postgres: string; oracle: string }>
     },
     "dx-nvl2": both("SELECT id, salary + bonus AS total, CASE WHEN bonus > 0 THEN 'bonus' ELSE 'none' END AS plan FROM dx_staff ORDER BY id"),
     "dx-with-ties": both("SELECT player, score FROM dx_scores ORDER BY score DESC, player FETCH FIRST 3 ROWS ONLY"),
+    "dx-latest-reading": both("SELECT sensor, MAX(read_on) AS read_on, MAX(value) AS value FROM dx_readings GROUP BY sensor ORDER BY sensor"),
+    "dx-listagg": {
+      postgres: "SELECT team, STRING_AGG(name, ',' ORDER BY id) AS members FROM dx_crew GROUP BY team ORDER BY team",
+      oracle: "SELECT team, LISTAGG(name, ',') WITHIN GROUP (ORDER BY id) AS members FROM dx_crew GROUP BY team ORDER BY team",
+    },
+    "dx-minus": both("SELECT DISTINCT email FROM dx_invited WHERE email NOT IN (SELECT email FROM dx_attended)"),
+    "dx-path": both("SELECT c.name, COALESCE('/' || p.name, '') || '/' || c.name AS path FROM dx_cats c LEFT JOIN dx_cats p ON p.id = c.parent_id"),
+    "dx-plus-join": {
+      postgres: "SELECT t.name, COUNT(p.id) AS active_players FROM dx_teams t LEFT JOIN dx_players p ON p.team_id = t.id WHERE p.active = 1 GROUP BY t.id, t.name ORDER BY t.name",
+      oracle: "SELECT t.name, COUNT(p.id) AS active_players FROM dx_teams t, dx_players p WHERE p.team_id(+) = t.id AND p.active = 1 GROUP BY t.id, t.name ORDER BY t.name",
+    },
     "dx-date-math": both("SELECT id, billed_on AS bill_month, EXTRACT(DAY FROM paid_on) - EXTRACT(DAY FROM billed_on) AS days_to_pay FROM dx_bills ORDER BY id"),
   };
 })();

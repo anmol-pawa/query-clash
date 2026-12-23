@@ -23,7 +23,7 @@ describe("K3 dialect pairs", () => {
   it("has unique ids, differing forms, hints and valid codex references", () => {
     const ids = DIALECT_MISSIONS.map((m) => m.id);
     const others = new Set([...ALL_MISSIONS, ...FIX_MISSIONS, ...PRACTICE_MISSIONS].map((m) => m.id));
-    expect(new Set(ids).size).toBe(10);
+    expect(new Set(ids).size).toBe(15);
     for (const m of DIALECT_MISSIONS) {
       expect(others.has(m.id)).toBe(false);
       expect(m.solution.oracle).not.toBe(m.solution.postgres);
@@ -59,6 +59,11 @@ describe("K3 dialect pairs", () => {
     expect(await rows("dx-nvl2")).toEqual(["1:110:bonus", "2:200:none", "3:150:bonus"]);
     expect((await rows("dx-with-ties")).sort()).toEqual(["Ivy:90", "Jon:80", "Kit:70", "Lou:70"]);
     expect(await rows("dx-date-math")).toEqual(["1:2026-01-01:15", "2:2026-01-01:6", "3:2026-03-01:null"]);
+    expect(await rows("dx-latest-reading")).toEqual(["A:2026-05-03:40", "B:2026-05-02:55"]);
+    expect(await rows("dx-listagg")).toEqual(["blue:Ben,Noa", "red:Amy,Zed"]);
+    expect((await rows("dx-minus")).sort()).toEqual(["b@x.io", "c@x.io"]);
+    expect((await rows("dx-path")).sort()).toEqual(["Camp:/Gear/Camp", "Food:/Food", "Gear:/Gear", "Tents:/Gear/Camp/Tents"]);
+    expect(await rows("dx-plus-join")).toEqual(["Ants:2", "Bats:0", "Cats:0"]);
   });
 
   it("grades check-based missions on the hidden data too", async () => {
