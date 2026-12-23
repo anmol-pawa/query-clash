@@ -285,7 +285,7 @@ export async function evaluate(db: Db, m: Mission, sql: string, dialect: Dialect
       return { run, correct: false, reason: `Right rows, wrong plan. ${m.plan.why} ${pv.problems.join(" ")}`, expected: expected ?? undefined, plan: planText, planProblems: pv.problems };
     }
   }
-  if (cmp.ok && m.hidden && !m.check) {
+  if (cmp.ok && m.hidden) {
     const h = await hiddenCase(db, m, run.executed, dialect);
     if (!h.ok) return { run, correct: false, reason: h.reason, expected: expected ?? undefined, hidden: { expected: h.expected, actual: h.actual } };
   }

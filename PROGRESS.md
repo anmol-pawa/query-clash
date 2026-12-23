@@ -1143,3 +1143,13 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: lint, typecheck, 1090 tests, build, build:pages. In `tests/dialectMissions.test.ts` both forms pass on visible and hidden data and the naive query for each dialect fails. Oracle forms run through the repo transpiler on PGlite, not real Oracle. Playwright at 1280x800 and iPhone 14: solved the `CONNECT BY` ticket in Oracle mode, menu card shows 0/5, no console errors, no horizontal overflow; screenshots inspected. The route is in the service-worker precache.
 - Known gaps: the emulator's `ADD_MONTHS` does not reproduce Oracle's last-day-of-month rule (the data avoids the cases that differ, and the hint says so). The home page blurb still says "twelve bosses" although there are sixteen chapters.
 - Next: K3b.
+
+## 2026-12-24 - K3b: Dialect Dojo pairs 6-10
+
+- Hygiene: no stale lock. `add_repo` was not available; the repo was already cloned. Left alone: the Dependabot branch (open PR #1) and `gh-pages`.
+- Added `dx-pivot`, `dx-merge`, `dx-nvl2`, `dx-with-ties` and `dx-date-math` to `content/chapters/dialects.ts`; `/dialects` now has 10 tickets.
+- Engine: missions graded by a `check` query now also run their `hidden` data (before, `hidden` was skipped for them; no earlier mission had both).
+- Fixed an Oracle-mode bug: `lintOracle` rejected any `AS alias` that followed `EXTRACT(... FROM ...)` or `TRIM(... FROM ...)` with a false ORA-00933.
+- Verified: lint, typecheck, 1099 tests, build, build:pages. Both forms pass on visible and hidden data and a naive query fails. Oracle forms run through the repo transpiler on PGlite, not real Oracle. Playwright at 1280x800 and iPhone 14: all five new tickets solved in the UI, no console errors, no horizontal overflow; screenshots inspected.
+- Known gaps: `UNPIVOT` is not emulated, so no mission uses it. CI and Pages deploy confirmation skipped (GitHub Actions quota).
+- Next: K3c.

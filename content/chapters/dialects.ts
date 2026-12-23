@@ -1,7 +1,8 @@
 import type { Mission } from "../types";
 
 /**
- * K3 Oracle track, batch a: five dialect pairs (DECODE and NULL, ROWNUM, ADD_MONTHS, CONNECT BY, row generators).
+ * K3 Oracle track: dialect pairs. Batch a: DECODE and NULL, ROWNUM, ADD_MONTHS, CONNECT BY, row generators.
+ * Batch b: PIVOT, MERGE, NVL/NVL2, FETCH FIRST WITH TIES, date arithmetic. UNPIVOT is not emulated, so no mission needs it.
  * The two `solution` forms differ on purpose. Tables are prefixed `dx_`.
  * Oracle forms run through the repo's transpiler on PGlite, not on real Oracle.
  */
@@ -116,6 +117,118 @@ export const DIALECT_MISSIONS: Mission[] = [
     codex: ["row-generators", "dual"],
     tables: ["dx_orders"],
   },
+  {
+    id: "dx-pivot",
+    title: "Quarters Across",
+    taunt: "One line per rep, I said. I got one line per sale, each mostly empty.",
+    task: "`dx_sales(id, rep, quarter, amount)`. Return **one row per rep** with `rep`, `q1` and `q2` (total amount for quarters `'Q1'` and `'Q2'`), ordered by `rep`. A quarter with no sales stays `NULL`. In Oracle mode try `PIVOT`.",
+    setup:
+      "CREATE TABLE dx_sales (id INTEGER PRIMARY KEY, rep VARCHAR(10) NOT NULL, quarter VARCHAR(2) NOT NULL, amount INTEGER NOT NULL);\nINSERT INTO dx_sales VALUES (1,'Ana','Q1',10),(2,'Ana','Q1',15),(3,'Ana','Q2',20),(4,'Ben','Q2',5);",
+    hidden: "INSERT INTO dx_sales VALUES (5,'Cy','Q1',7),(6,'Cy','Q3',99),(7,'Ben','Q2',8),(8,'Dee','Q3',4);",
+    solution: {
+      postgres:
+        "SELECT rep,\n       SUM(amount) FILTER (WHERE quarter = 'Q1') AS q1,\n       SUM(amount) FILTER (WHERE quarter = 'Q2') AS q2\nFROM dx_sales\nGROUP BY rep\nORDER BY rep",
+      oracle:
+        "SELECT *\nFROM (SELECT rep, quarter, amount FROM dx_sales)\nPIVOT (SUM(amount) FOR quarter IN ('Q1' AS q1, 'Q2' AS q2))\nORDER BY rep",
+    },
+    ordered: true,
+    hints: [
+      "Which columns decide what one output row is?",
+      "PostgreSQL: group by `rep` only and filter each sum. Oracle: `PIVOT` groups by every source column it does not aggregate or pivot on, so keep `id` out of the source.",
+      "Oracle: `FROM (SELECT rep, quarter, amount FROM dx_sales) PIVOT (SUM(amount) FOR quarter IN ('Q1' AS q1, 'Q2' AS q2))`. PostgreSQL: `SUM(amount) FILTER (WHERE quarter = 'Q1')`.",
+    ],
+    codex: ["pivot"],
+    tables: ["dx_sales"],
+  },
+  {
+    id: "dx-merge",
+    title: "Restock the Shelves",
+    taunt: "The delivery arrived. I wrote it over the old counts and half the warehouse vanished.",
+    task: "`dx_stock(sku, qty)` is the shelf; `dx_delivery(line_id, sku, qty)` is today's delivery and can list a `sku` **more than once**. **Add** the delivered quantities to `dx_stock` and insert any new `sku`. The table's final contents are graded. PostgreSQL has `ON CONFLICT` (and `MERGE`); in Oracle mode use `MERGE`.",
+    setup:
+      "CREATE TABLE dx_stock (sku VARCHAR(6) PRIMARY KEY, qty INTEGER NOT NULL);\nCREATE TABLE dx_delivery (line_id INTEGER PRIMARY KEY, sku VARCHAR(6) NOT NULL, qty INTEGER NOT NULL);\nINSERT INTO dx_stock VALUES ('AXE',5),('BOW',2),('CAP',9);\nINSERT INTO dx_delivery VALUES (1,'AXE',3),(2,'AXE',4),(3,'DIM',6);",
+    hidden: "INSERT INTO dx_delivery VALUES (4,'BOW',1),(5,'EEL',2),(6,'EEL',2);",
+    check: "SELECT sku, qty FROM dx_stock ORDER BY sku",
+    solution: {
+      postgres:
+        "INSERT INTO dx_stock (sku, qty)\nSELECT sku, SUM(qty) FROM dx_delivery GROUP BY sku\nON CONFLICT (sku)\nDO UPDATE SET qty = dx_stock.qty + EXCLUDED.qty",
+      oracle:
+        "MERGE INTO dx_stock s\nUSING (SELECT sku, SUM(qty) AS qty FROM dx_delivery GROUP BY sku) d\nON (s.sku = d.sku)\nWHEN MATCHED THEN UPDATE SET s.qty = s.qty + d.qty\nWHEN NOT MATCHED THEN INSERT (sku, qty) VALUES (d.sku, d.qty)",
+    },
+    ordered: true,
+    hints: [
+      "Two delivery lines for one `sku` must not both try to change the same shelf row.",
+      "Aggregate the delivery to one row per `sku` first, then update the matches by adding and insert the rest.",
+      "Oracle: `MERGE INTO dx_stock s USING (SELECT sku, SUM(qty) AS qty … GROUP BY sku) d ON (s.sku = d.sku)`. PostgreSQL: `ON CONFLICT (sku) DO UPDATE SET qty = dx_stock.qty + EXCLUDED.qty`.",
+    ],
+    codex: ["merge"],
+    tables: ["dx_stock", "dx_delivery"],
+  },
+  {
+    id: "dx-nvl2",
+    title: "The Vanishing Payroll",
+    taunt: "Total pay is salary plus bonus. Half my staff now earn nothing at all.",
+    task: "`dx_staff(id, salary, bonus)`; `bonus` may be `NULL` or `0`. Return `id`, `total` (salary plus bonus, a missing bonus counting as 0) and `plan`: `'bonus'` when a bonus value is recorded (even 0), otherwise `'none'`. Order by `id`. In Oracle mode try `NVL` and `NVL2`.",
+    setup:
+      "CREATE TABLE dx_staff (id INTEGER PRIMARY KEY, salary INTEGER NOT NULL, bonus INTEGER);\nINSERT INTO dx_staff VALUES (1,100,10),(2,200,NULL),(3,150,0);",
+    hidden: "INSERT INTO dx_staff VALUES (4,120,NULL),(5,90,5),(6,80,0);",
+    solution: {
+      postgres:
+        "SELECT id,\n       salary + COALESCE(bonus, 0) AS total,\n       CASE WHEN bonus IS NOT NULL THEN 'bonus' ELSE 'none' END AS plan\nFROM dx_staff\nORDER BY id",
+      oracle: "SELECT id,\n       salary + NVL(bonus, 0) AS total,\n       NVL2(bonus, 'bonus', 'none') AS plan\nFROM dx_staff\nORDER BY id",
+    },
+    ordered: true,
+    hints: [
+      "Anything plus `NULL` is `NULL`.",
+      "Replace a `NULL` bonus before adding. For `plan`, test for `NULL`, not for a positive number.",
+      "Oracle: `NVL(bonus, 0)` and `NVL2(bonus, if_not_null, if_null)`. PostgreSQL: `COALESCE(bonus, 0)` and `CASE WHEN bonus IS NOT NULL …`.",
+    ],
+    codex: ["null-functions", "case"],
+    tables: ["dx_staff"],
+  },
+  {
+    id: "dx-with-ties",
+    title: "Room on the Podium",
+    taunt: "Top three get a medal. Two players tied for third and I flipped a coin. They noticed.",
+    task: "`dx_scores(player, score)`. Return `player` and `score` for the **top three places, keeping everyone tied with the third row** (any row order). PostgreSQL has `FETCH FIRST … WITH TIES`; in Oracle mode try an analytic `RANK()` (Oracle 12c+ also accepts `WITH TIES`).",
+    setup:
+      "CREATE TABLE dx_scores (player VARCHAR(10) PRIMARY KEY, score INTEGER NOT NULL);\nINSERT INTO dx_scores VALUES ('Ivy',90),('Jon',80),('Kit',70),('Lou',70),('Max',60);",
+    hidden: "INSERT INTO dx_scores VALUES ('Nia',90),('Oz',80);",
+    solution: {
+      postgres: "SELECT player, score\nFROM dx_scores\nORDER BY score DESC\nFETCH FIRST 3 ROWS WITH TIES",
+      oracle:
+        "SELECT player, score\nFROM (\n  SELECT player, score, RANK() OVER (ORDER BY score DESC) AS place\n  FROM dx_scores\n)\nWHERE place <= 3",
+    },
+    hints: [
+      "A hard cut at three rows picks one of the tied players arbitrarily.",
+      "Keep every row whose `RANK()` by score is at most 3. `DENSE_RANK` would let in too many after a tie higher up.",
+      "PostgreSQL (13+): `ORDER BY score DESC FETCH FIRST 3 ROWS WITH TIES`, ordering by `score` alone. Oracle: `RANK() OVER (ORDER BY score DESC)` in a subquery, then `WHERE place <= 3`.",
+    ],
+    codex: ["top-n"],
+    tables: ["dx_scores"],
+  },
+  {
+    id: "dx-date-math",
+    title: "Days Across the Line",
+    taunt: "Invoiced on the 28th, paid on the 3rd. My report says it took minus twenty-five days.",
+    task: "`dx_bills(id, billed_on, paid_on)`; `paid_on` is `NULL` while unpaid. Return `id`, `bill_month` (first day of the month of `billed_on`) and `days_to_pay` (calendar days between the two dates, `NULL` if unpaid), ordered by `id`.",
+    setup:
+      "CREATE TABLE dx_bills (id INTEGER PRIMARY KEY, billed_on DATE NOT NULL, paid_on DATE);\nINSERT INTO dx_bills VALUES (1,DATE '2026-01-05',DATE '2026-01-20'),(2,DATE '2026-01-28',DATE '2026-02-03'),(3,DATE '2026-03-15',NULL);",
+    hidden: "INSERT INTO dx_bills VALUES (4,DATE '2026-12-30',DATE '2027-01-02'),(5,DATE '2028-02-28',DATE '2028-03-01'),(6,DATE '2026-06-01',DATE '2026-08-01');",
+    solution: {
+      postgres:
+        "SELECT id,\n       CAST(DATE_TRUNC('month', billed_on) AS DATE) AS bill_month,\n       paid_on - billed_on AS days_to_pay\nFROM dx_bills\nORDER BY id",
+      oracle: "SELECT id,\n       TRUNC(billed_on, 'MM') AS bill_month,\n       paid_on - billed_on AS days_to_pay\nFROM dx_bills\nORDER BY id",
+    },
+    ordered: true,
+    hints: [
+      "Day-of-month numbers forget which month they came from.",
+      "Subtract one date from the other to get days. Truncate to the month for `bill_month`.",
+      "`paid_on - billed_on` in both. Month start: `TRUNC(billed_on, 'MM')` in Oracle, `DATE_TRUNC('month', billed_on)` cast to `DATE` in PostgreSQL. Real Oracle `DATE`s can carry a time, which would give fractional days.",
+    ],
+    codex: ["date-literals"],
+    tables: ["dx_bills"],
+  },
 ];
 
 /** Plausible wrong attempts in each dialect where the trap differs. Each runs and is graded wrong. */
@@ -130,5 +243,16 @@ export const DIALECT_NAIVE: Record<string, { postgres: string; oracle: string }>
     "dx-add-months": both("SELECT id, start_date + 180 AS end_date FROM dx_contracts ORDER BY id"),
     "dx-connect-by": both("SELECT name, CASE WHEN name = 'Bea' THEN 1 ELSE 2 END AS depth FROM dx_org WHERE name = 'Bea' OR mgr_id = (SELECT id FROM dx_org WHERE name = 'Bea') ORDER BY depth, name"),
     "dx-row-generator": both("SELECT day_no, SUM(amount) AS total FROM dx_orders GROUP BY day_no ORDER BY day_no"),
+    "dx-pivot": {
+      postgres: "SELECT rep, SUM(amount) FILTER (WHERE quarter = 'Q1') AS q1, SUM(amount) FILTER (WHERE quarter = 'Q2') AS q2 FROM dx_sales GROUP BY rep, id ORDER BY rep",
+      oracle: "SELECT rep, q1, q2 FROM dx_sales PIVOT (SUM(amount) FOR quarter IN ('Q1' AS q1, 'Q2' AS q2)) ORDER BY rep",
+    },
+    "dx-merge": {
+      postgres: "INSERT INTO dx_stock (sku, qty) SELECT sku, SUM(qty) FROM dx_delivery GROUP BY sku ON CONFLICT (sku) DO UPDATE SET qty = EXCLUDED.qty",
+      oracle: "MERGE INTO dx_stock s USING (SELECT sku, SUM(qty) AS qty FROM dx_delivery GROUP BY sku) d ON (s.sku = d.sku) WHEN MATCHED THEN UPDATE SET s.qty = d.qty WHEN NOT MATCHED THEN INSERT (sku, qty) VALUES (d.sku, d.qty)",
+    },
+    "dx-nvl2": both("SELECT id, salary + bonus AS total, CASE WHEN bonus > 0 THEN 'bonus' ELSE 'none' END AS plan FROM dx_staff ORDER BY id"),
+    "dx-with-ties": both("SELECT player, score FROM dx_scores ORDER BY score DESC, player FETCH FIRST 3 ROWS ONLY"),
+    "dx-date-math": both("SELECT id, billed_on AS bill_month, EXTRACT(DAY FROM paid_on) - EXTRACT(DAY FROM billed_on) AS days_to_pay FROM dx_bills ORDER BY id"),
   };
 })();

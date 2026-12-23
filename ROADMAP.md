@@ -235,7 +235,7 @@ Each chapter is three or four boxes: (a) 5-6 missions with hidden edge-case data
   - [x] K2d. (done: `pr-mutual`, `pr-low-bonus`, `pr-bought-all`, `pr-asof`, `pr-merge`, `pr-peak`; `PRACTICE_MISSIONS` is 24 and the playable total is 130: 96 chapter, 10 fix, 24 practice. Target met and held by `tests/practiceMode.test.ts`.)
 - [ ] K3. Oracle track: 15 dialect-pair missions (`ROWNUM` vs `FETCH FIRST`, `CONNECT BY`, `PIVOT`/`UNPIVOT`, `MERGE`, `NVL`/`NVL2`/`DECODE`, date arithmetic, `DUAL`, analytic functions, hierarchical `LEVEL`). Reuse the existing Oracle-form mechanism, and never claim a query was executed on Oracle unless it was.
   - [x] K3a. (done: `content/chapters/dialects.ts` `DIALECT_MISSIONS` (5: `DECODE`/`NULL`, `ROWNUM`, `ADD_MONTHS`, `CONNECT BY`, `DUAL` row generator) + `DIALECT_NAIVE`, `/dialects` route "Dialect Dojo", menu card, `tests/dialectMissions.test.ts`.)
-  - [ ] K3b. Five more pairs: `PIVOT`/`UNPIVOT`, `MERGE`, `NVL`/`NVL2`, `FETCH FIRST ... WITH TIES`, date arithmetic (only forms the transpiler runs faithfully).
+  - [x] K3b. (done: `dx-pivot`, `dx-merge`, `dx-nvl2`, `dx-with-ties`, `dx-date-math`; `UNPIVOT` is not emulated, so it has no mission.) Five more pairs: `PIVOT`/`UNPIVOT`, `MERGE`, `NVL`/`NVL2`, `FETCH FIRST ... WITH TIES`, date arithmetic (only forms the transpiler runs faithfully).
   - [ ] K3c. Last five pairs: analytic functions, `LISTAGG`, `MINUS`, hierarchical path (`SYS_CONNECT_BY_PATH`), `(+)` outer join reading.
 - [ ] K4. PL/pgSQL and PL/SQL: functions, triggers, cursors and exception handling as codex entries and 12 questions; 5 missions that run PL/pgSQL on PGlite.
 
