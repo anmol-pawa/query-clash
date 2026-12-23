@@ -1151,13 +1151,13 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Engine: missions graded by a `check` query now also run their `hidden` data (before, `hidden` was skipped for them; no earlier mission had both).
 - Fixed an Oracle-mode bug: `lintOracle` rejected any `AS alias` that followed `EXTRACT(... FROM ...)` or `TRIM(... FROM ...)` with a false ORA-00933.
 - Verified: lint, typecheck, 1099 tests, build, build:pages. Both forms pass on visible and hidden data and a naive query fails. Oracle forms run through the repo transpiler on PGlite, not real Oracle. Playwright at 1280x800 and iPhone 14: all five new tickets solved in the UI, no console errors, no horizontal overflow; screenshots inspected.
-- Known gaps: `UNPIVOT` is not emulated, so no mission uses it. CI and Pages deploy confirmation skipped (GitHub Actions quota).
+- Known gaps: `UNPIVOT` is not emulated, so no mission uses it. CI and the Pages deploy passed for merge commit 122c95e (the Actions quota exception ended 2026-11-01).
 - Next: K3c.
 
 ## 2026-12-24 - K3c: Dialect Dojo pairs 11-15, K3 complete
 
 - Added `dx-latest-reading` (`DISTINCT ON` vs `ROW_NUMBER`), `dx-listagg`, `dx-minus`, `dx-path` (`SYS_CONNECT_BY_PATH`) and `dx-plus-join` (`(+)` with a filter on the optional side). `/dialects` now has 15 tickets.
 - Verified: lint, typecheck, 1104 tests, build, build:pages. Both forms pass on visible and hidden data and a naive query fails. Oracle forms run through the repo transpiler on PGlite, not real Oracle. Playwright at 1280x800 and iPhone 14: the five new tickets solved in the UI in Oracle mode, no console errors, no horizontal overflow; screenshots inspected.
-- Known gaps: the PostgreSQL forms of the new tickets were run in tests, not typed in the UI. The home page blurb still says "twelve bosses". CI and Pages deploy confirmation skipped (GitHub Actions quota).
+- Known gaps: the PostgreSQL forms of the new tickets were run in tests, not typed in the UI. The home page blurb still says "twelve bosses". CI and the Pages deploy passed for merge commit 122c95e (the Actions quota exception ended 2026-11-01).
 - Next: K4 (PL/pgSQL and PL/SQL); it looks bigger than one run, so split it first.
 - Process note: this run held no routine lock. Writing `.routine/lock` failed because the `.routine/` directory did not exist (run `mkdir -p .routine` first). `origin/main` did not move during the run.
