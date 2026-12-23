@@ -154,6 +154,14 @@ describe("Oracle lint", () => {
   it("accepts column aliases with AS and CTEs", () => {
     expect(() => lintOracle("WITH t AS (SELECT emp_id AS id FROM employees e) SELECT id AS x FROM t")).not.toThrow();
   });
+  it("does not treat the FROM inside EXTRACT or TRIM as a FROM clause", () => {
+    expect(() => lintOracle("SELECT EXTRACT(DAY FROM paid_on) - EXTRACT(DAY FROM billed_on) AS d FROM bills")).not.toThrow();
+    expect(() => lintOracle("SELECT TRIM(BOTH 'x' FROM name) AS n FROM bills")).not.toThrow();
+  });
+  it("still rejects AS before a table alias after a parenthesised source", () => {
+    expect(() => lintOracle("SELECT * FROM (SELECT 1 FROM dual) AS t")).toThrow(/ORA-00933/);
+    expect(() => lintOracle("SELECT EXTRACT(DAY FROM d) FROM bills AS b")).toThrow(/ORA-00933/);
+  });
   it("detects Oracle-isms in Postgres mode", () => {
     const h = detectMismatch("SELECT NVL(a, 0) FROM dual WHERE ROWNUM < 3", "postgres").map((x) => x.found);
     expect(h).toEqual(expect.arrayContaining(["NVL", "DUAL", "ROWNUM"]));

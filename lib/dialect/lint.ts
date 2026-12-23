@@ -23,10 +23,15 @@ export function lintOracle(sql: string): string[] {
   };
 
   let inFrom = false;
+  // FROM inside parentheses (EXTRACT(DAY FROM d), TRIM(x FROM y)) must not leak into the surrounding clause.
+  const outer: boolean[] = [];
   for (let i = 0; i < ts.length; i++) {
     const t = ts[i];
     const nx = ts[i + 1];
     const pv = ts[i - 1];
+
+    if (isPunct(t, "(")) outer.push(inFrom);
+    else if (isPunct(t, ")")) inFrom = outer.pop() ?? inFrom;
 
     if (isWord(t, "FROM", "JOIN")) inFrom = true;
     else if (isWord(t, "WHERE", "GROUP", "ORDER", "HAVING", "ON", "USING", "SET", "VALUES", "SELECT", "CONNECT", "START", "PIVOT")) inFrom = false;
