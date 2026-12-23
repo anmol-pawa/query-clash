@@ -1160,3 +1160,4 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: lint, typecheck, 1104 tests, build, build:pages. Both forms pass on visible and hidden data and a naive query fails. Oracle forms run through the repo transpiler on PGlite, not real Oracle. Playwright at 1280x800 and iPhone 14: the five new tickets solved in the UI in Oracle mode, no console errors, no horizontal overflow; screenshots inspected.
 - Known gaps: the PostgreSQL forms of the new tickets were run in tests, not typed in the UI. The home page blurb still says "twelve bosses". CI and Pages deploy confirmation skipped (GitHub Actions quota).
 - Next: K4 (PL/pgSQL and PL/SQL); it looks bigger than one run, so split it first.
+- Process note: this run held no routine lock. Writing `.routine/lock` failed because the `.routine/` directory did not exist (run `mkdir -p .routine` first). `origin/main` did not move during the run.
