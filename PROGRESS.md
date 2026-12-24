@@ -1171,3 +1171,9 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Known gaps: PL/SQL forms have not been executed on Oracle. Tickets solved on other desks before this change do not unlock codex entries retroactively.
 - Next: K4b (twelve questions).
 
+## 2026-12-25 - K4b: twelve stored-code interview questions, K4 complete
+
+- Added `content/interview/proceduralFine.ts` (12 questions on functions, triggers, cursors and exceptions) under Query Processing.
+- Verified: PostgreSQL behaviour replayed on PGlite in `tests/interviewProceduralFine.test.ts`; the Oracle facts (ORA-04091, ORA-14551, NO_DATA_FOUND) are keyed but not executed. lint, typecheck, 1122 tests, build, build:pages pass. Content only, no new screenshots.
+- Next: L1 (schema-design scenarios, two per box).
+
