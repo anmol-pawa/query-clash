@@ -13,7 +13,7 @@ expected table. Numbers are matches, not a quality score; a hit can be a passing
 | SQL coding | Window functions, ranking, running totals, top-N per group | 29 | 6 | 8 |
 | SQL coding | CTEs and recursive queries, hierarchies | 16 | 3 | 6 |
 | SQL coding | NULL semantics and three-valued logic | 39 | 10 | 4 |
-| SQL coding | Set operations (UNION, INTERSECT, EXCEPT) | 20 | 2 | 2 |
+| SQL coding | Set operations (UNION, INTERSECT, EXCEPT) | 20 | 2 | 3 |
 | SQL coding | DML: INSERT/UPDATE/DELETE, upsert, MERGE, RETURNING | 33 | 9 | 7 |
 | SQL coding | Dedupe, gaps and islands, pagination, pivoting | 31 | 5 | 5 |
 | SQL coding | Dates, strings, JSON functions | 36 | 6 | 7 |

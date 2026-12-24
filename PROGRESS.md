@@ -1161,3 +1161,13 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Known gaps: the PostgreSQL forms of the new tickets were run in tests, not typed in the UI. The home page blurb still says "twelve bosses". CI and the Pages deploy passed for merge commit 122c95e (the Actions quota exception ended 2026-11-01).
 - Next: K4 (PL/pgSQL and PL/SQL); it looks bigger than one run, so split it first.
 - Process note: this run held no routine lock. Writing `.routine/lock` failed because the `.routine/` directory did not exist (run `mkdir -p .routine` first). `origin/main` did not move during the run.
+
+## 2026-12-25 - K4a: Stored Code Lab (five PL/pgSQL missions)
+
+- Hygiene: lock taken. Unmerged branches left alone: the Dependabot branch (open PR #1) and `gh-pages`. Split K4 into K4a and K4b.
+- Added `/procedures` with five tickets that run PL/pgSQL on PGlite: function with `SELECT INTO`, exception handling, salary audit trigger, ordered allocation procedure, stock guard trigger. Each has hidden cases and a naive answer that fails. Each win shows an Oracle PL/SQL counterpart, labelled as not run.
+- Four codex entries in a new Procedural category. `MissionDesk` gained `postgresOnly` and `winExtra`, and now unlocks a solved ticket's codex entries on every desk (before, desks did not).
+- Verified: lint, typecheck, 1113 tests, build, build:pages. Playwright on the static export at 1280x800 and iPhone 14: all five solved in the UI, the unfinished starter shows the database error, no console errors, no horizontal overflow; screenshots inspected.
+- Known gaps: PL/SQL forms have not been executed on Oracle. Tickets solved on other desks before this change do not unlock codex entries retroactively.
+- Next: K4b (twelve questions).
+
