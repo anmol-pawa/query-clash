@@ -237,7 +237,9 @@ Each chapter is three or four boxes: (a) 5-6 missions with hidden edge-case data
   - [x] K3a. (done: `content/chapters/dialects.ts` `DIALECT_MISSIONS` (5: `DECODE`/`NULL`, `ROWNUM`, `ADD_MONTHS`, `CONNECT BY`, `DUAL` row generator) + `DIALECT_NAIVE`, `/dialects` route "Dialect Dojo", menu card, `tests/dialectMissions.test.ts`.)
   - [x] K3b. (done: `dx-pivot`, `dx-merge`, `dx-nvl2`, `dx-with-ties`, `dx-date-math`; `UNPIVOT` is not emulated, so it has no mission.) Five more pairs: `PIVOT`/`UNPIVOT`, `MERGE`, `NVL`/`NVL2`, `FETCH FIRST ... WITH TIES`, date arithmetic (only forms the transpiler runs faithfully).
   - [x] K3c. (done: `dx-latest-reading`, `dx-listagg`, `dx-minus`, `dx-path`, `dx-plus-join`; 15 pairs in total.) Last five pairs: analytic functions, `LISTAGG`, `MINUS`, hierarchical path (`SYS_CONNECT_BY_PATH`), `(+)` outer join reading.
-- [ ] K4. PL/pgSQL and PL/SQL: functions, triggers, cursors and exception handling as codex entries and 12 questions; 5 missions that run PL/pgSQL on PGlite.
+- [x] K4. PL/pgSQL and PL/SQL: functions, triggers, cursors and exception handling as codex entries and 12 questions; 5 missions that run PL/pgSQL on PGlite.
+  - [x] K4a. (done: `content/chapters/plpgsql.ts`, `/procedures` "Stored Code Lab", `Procedural` codex category, `tests/plpgsqlMissions.test.ts`.) Five PL/pgSQL missions (function, exception handling, audit trigger, cursor procedure, guard trigger) that run on PGlite, graded on hidden data, with a PL/SQL counterpart to read (not executed), four codex entries, and a playable route.
+  - [x] K4b. (done: `content/interview/proceduralFine.ts`, `tests/interviewProceduralFine.test.ts`.) Twelve interview questions on functions, triggers, cursors and exceptions (PostgreSQL and Oracle), keys checked by tests.
 
 ## L. Interview readiness
 

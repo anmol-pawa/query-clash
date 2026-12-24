@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { Feedback, ResultPanel, ResultTab } from "@/components/battle/ResultPanel";
 import { SqlEditor, SqlEditorHandle } from "@/components/battle/SqlEditor";
-import { Button, Chip, DialectToggle, NavLink, RichText } from "@/components/ui/kit";
+import { Button, Chip, DIALECT_COLOR, DialectToggle, NavLink, RichText } from "@/components/ui/kit";
 import type { Mission } from "@/content/types";
 import { sfx } from "@/game/audio/synth";
 import type { ResultSet } from "@/lib/db/engine";
@@ -23,13 +23,17 @@ export interface MissionDeskProps {
   resetLabel: string;
   winText: string;
   testPrefix: string;
+  /** Tickets whose code only runs on PostgreSQL: no dialect toggle. */
+  postgresOnly?: boolean;
+  /** Extra content inside the win card. */
+  winExtra?: (m: Mission) => ReactNode;
 }
 
-export function MissionDesk({ title, accent, missions: FIX_MISSIONS, field, xp, noun, taskLabel, resetLabel, winText, testPrefix }: MissionDeskProps) {
+export function MissionDesk({ title, accent, missions: FIX_MISSIONS, field, xp, noun, taskLabel, resetLabel, winText, testPrefix, postgresOnly, winExtra }: MissionDeskProps) {
   const save = useSave();
   const doneIds: string[] = save[field];
   const IDS = FIX_MISSIONS.map((m) => m.id);
-  const dialect = save.dialect;
+  const dialect = postgresOnly ? "postgres" : save.dialect;
   const status = useDbStatus();
   const [idx, setIdx] = useState(0);
   const [sql, setSql] = useState(FIX_MISSIONS[0].starter?.[dialect] ?? "");
@@ -80,7 +84,7 @@ export function MissionDesk({ title, accent, missions: FIX_MISSIONS, field, xp, 
     setTab(v.run.ok && v.correct ? "result" : "tutor");
     if (v.correct) {
       sfx.click();
-      updateSave((s) => (s[field].includes(m.id) ? s : { ...s, [field]: [...s[field], m.id], xp: s.xp + xp }));
+      updateSave((s) => (s[field].includes(m.id) ? s : { ...s, [field]: [...s[field], m.id], codex: [...new Set([...s.codex, ...m.codex])], xp: s.xp + xp }));
     } else sfx.error();
     setRunning(false);
   }
@@ -96,14 +100,18 @@ export function MissionDesk({ title, accent, missions: FIX_MISSIONS, field, xp, 
           {nFixed}/{FIX_MISSIONS.length} {noun}
         </Chip>
         <div className="ml-auto">
-          <DialectToggle
-            value={dialect}
-            onChange={(d) => {
-              updateSave((s) => ({ ...s, dialect: d }));
-              setSql(m.starter?.[d] ?? "");
-              setFeedback(null);
-            }}
-          />
+          {postgresOnly ? (
+            <Chip color={DIALECT_COLOR.postgres}>PostgreSQL only</Chip>
+          ) : (
+            <DialectToggle
+              value={dialect}
+              onChange={(d) => {
+                updateSave((s) => ({ ...s, dialect: d }));
+                setSql(m.starter?.[d] ?? "");
+                setFeedback(null);
+              }}
+            />
+          )}
         </div>
       </header>
       <nav className="flex gap-2 overflow-x-auto px-1 pb-1 scroll-thin" aria-label="Missions" data-testid={`${testPrefix}-list`}>
@@ -163,6 +171,7 @@ export function MissionDesk({ title, accent, missions: FIX_MISSIONS, field, xp, 
           {feedback?.correct && (
             <div className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm" data-testid={`${testPrefix}-win`}>
               ✅ {winText}
+              {winExtra?.(m)}
               <div className="mt-2 flex flex-wrap gap-2">
                 {idx + 1 < FIX_MISSIONS.length && (
                   <Button size="sm" variant="primary" onClick={() => pick(idx + 1)}>
