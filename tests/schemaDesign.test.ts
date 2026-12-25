@@ -110,6 +110,71 @@ describe("url shortener", () => {
   });
 });
 
+const drill = (id: string) => SCHEMA_DRILLS.find((d) => d.id === id)!;
+
+describe("chat", () => {
+  const good = drill("chat").solution;
+  const grade = async (ddl: string) => failed(await gradeSchema(db, ddl, spec("chat")));
+  it("rejects history indexed by conversation alone", async () => {
+    expect(await grade(good.replace("ON messages (conversation_id, id)", "ON messages (conversation_id)"))).toEqual([
+      "History: an index on (conversation, time or sequence) for paging",
+    ]);
+  });
+  it("rejects a design that stores a resent message twice", async () => {
+    expect(await grade(good.replace(",\n  UNIQUE (sender_id, client_msg_id)", ""))).toEqual(["A retried send cannot store the message twice"]);
+    expect(await grade(good.replace("client_msg_id uuid NOT NULL", "client_msg_id uuid"))).toEqual([
+      "The client's send key is NOT NULL (NULLs would slip past UNIQUE)",
+    ]);
+  });
+  it("rejects a membership table that allows joining twice and has no inbox index", async () => {
+    const bad = good.replace("PRIMARY KEY (conversation_id, user_id)", "id serial PRIMARY KEY").replace(/CREATE INDEX participants_user_idx[^;]*;/, "");
+    expect(await grade(bad)).toEqual([
+      "Membership is keyed by (conversation, user), so nobody joins twice",
+      "Inbox: an index led by the member, to list my conversations",
+    ]);
+  });
+});
+
+describe("inventory", () => {
+  const good = drill("inventory").solution;
+  const NEG = "The database refuses negative on-hand stock";
+  const OVER = "The database refuses reserving more than is on hand";
+  const grade = async (ddl: string) => failed(await gradeSchema(db, ddl, spec("inventory")));
+  const withRules = (rules: string) =>
+    good.replace(" CHECK (on_hand >= 0)", "").replace(",\n  CHECK (reserved >= 0 AND reserved <= on_hand)", rules ? `,\n  ${rules}` : "");
+  it("fails both value rules without CHECK constraints", async () => {
+    expect(await grade(withRules(""))).toEqual([NEG, OVER]);
+  });
+  it("accepts other spellings of the same rules", async () => {
+    expect(await grade(withRules("CHECK (on_hand - reserved >= 0), CHECK (reserved >= 0), CHECK (NOT on_hand < 0)"))).toEqual([]);
+  });
+  it("accepts non-negative stock implied by two constraints together", async () => {
+    expect(await grade(withRules("CHECK (reserved >= 0), CHECK (reserved <= on_hand)"))).toEqual([]);
+    expect(await grade(withRules("CHECK (reserved <= on_hand)"))).toEqual([NEG]);
+  });
+  it("is not fooled by constraints that do not protect the value", async () => {
+    expect(await grade(withRules("CHECK (on_hand IS NOT NULL), CHECK (reserved >= 0)"))).toEqual([NEG, OVER]);
+    expect(await grade(withRules("CHECK (on_hand < 0), CHECK (reserved <= on_hand)"))).toContain(NEG);
+  });
+  it("rejects movements with no idempotency key", async () => {
+    expect(await grade(good.replace("idempotency_key text NOT NULL UNIQUE", "idempotency_key text"))).toEqual([
+      "A retried request cannot be applied twice (idempotency key)",
+    ]);
+  });
+  it("the reference design really stops an oversell, and the hinted reserve updates no row when sold out", async () => {
+    await db.exec("BEGIN");
+    try {
+      await db.exec(good);
+      await db.exec("INSERT INTO products VALUES (1, 'a'); INSERT INTO warehouses VALUES (1, 'w'); INSERT INTO stock VALUES (1, 1, 1, 1)");
+      const r = await db.query("UPDATE stock SET reserved = reserved + 1 WHERE product_id = 1 AND on_hand - reserved >= 1");
+      expect(r.affectedRows).toBe(0);
+      await expect(db.exec("UPDATE stock SET reserved = reserved + 1")).rejects.toThrow(/check constraint/);
+    } finally {
+      await db.exec("ROLLBACK");
+    }
+  });
+});
+
 describe("schema drills", () => {
   it("has one drill per spec", () => {
     expect(SCHEMA_DRILLS.map((d) => d.id).sort()).toEqual(SCHEMA_SPECS.map((s) => s.id).sort());

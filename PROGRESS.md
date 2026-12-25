@@ -1177,3 +1177,12 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: PostgreSQL behaviour replayed on PGlite in `tests/interviewProceduralFine.test.ts`; the Oracle facts (ORA-04091, ORA-14551, NO_DATA_FOUND) are keyed but not executed. lint, typecheck, 1122 tests, build, build:pages pass. Content only, no new screenshots.
 - Next: L1 (schema-design scenarios, two per box).
 
+
+## 2026-12-26 - L1a: chat and inventory schema drills
+
+- Hygiene: lock taken; no unmerged work branches (only the Dependabot branch, open PR #1, and `gh-pages`). `add_repo` was not available; the repo was already cloned. Coverage check: the minimums in `tests/coverage.test.ts` hold, so L1 stayed the next box. Split L1 into L1a-L1d.
+- Schema Forge now has five drills (the Loop's schema round draws from all of them). `chat`: membership junction, inbox index, `(conversation, id)` history index, resend dedupe on a NOT NULL client key. `inventory`: stock keyed by (product, warehouse), no negative stock, no over-reserving, movements with an idempotency key.
+- Grader: `rejects` evaluates the player's CHECK expressions against bad and good rows, so any correct spelling passes, including a rule implied by two constraints; `index` can require the second column.
+- Verified: lint, typecheck, 1135 tests, build, build:pages. Tests include bad designs per rule, and the reference inventory design refusing an oversell on PGlite. Playwright on the static export at 1280x900 and iPhone 14: starters fail, reference designs score 11/11 and 12/12, no console errors, no horizontal overflow; chat (desktop) and inventory (iPhone) screenshots inspected.
+- Known gaps: the grader cannot see application behaviour (the conditional reserve update is only in the hint and a test). Only CHECK constraints whose columns are all among the probed ones are evaluated.
+- Next: L1b (ride hailing and double-entry ledger).
