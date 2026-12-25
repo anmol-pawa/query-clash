@@ -21,6 +21,8 @@ export interface TableInfo {
 }
 export interface SchemaInfo {
   tables: TableInfo[];
+  /** Outcome of each `rejects` check, by label (probed while the scratch schema exists). */
+  probes: Record<string, boolean>;
 }
 
 export type Check =
@@ -31,8 +33,14 @@ export type Check =
   | { kind: "junction"; label: string; table: string; refs: [string, string] }
   /** A unique constraint/index whose columns are exactly one of the alias lists. */
   | { kind: "unique"; label: string; table: string; columns: string[][] }
-  /** An index whose leading column is one of `leading` (PK and unique indexes count). */
-  | { kind: "index"; label: string; table: string; leading: string[] }
+  /** An index led by one of `leading` and, if `then` is given, followed by one of those (PK and unique indexes count). */
+  | { kind: "index"; label: string; table: string; leading: string[]; then?: string[] }
+  /**
+   * The table's CHECK constraints must refuse every `bad` row and accept the `good` one. Values line up with
+   * `columns` (one alias group per column). Probing values means any correct spelling of the rule passes,
+   * including one implied by several constraints together.
+   */
+  | { kind: "rejects"; label: string; table: string; columns: string[][]; bad: number[][]; good: number[] }
   | { kind: "exclusion"; label: string; table: string }
   /** Columns that must be NOT NULL: one alias group per column (any alias in the group counts). */
   | { kind: "notNull"; label: string; table: string; columns: string[][] };
@@ -60,8 +68,44 @@ export interface SchemaGrade {
 
 let counter = 0;
 
-/** Run `ddl` in a scratch schema and read the catalog back. Throws on SQL errors. */
-export async function introspect(db: PGlite, ddl: string): Promise<SchemaInfo> {
+const norm = (s: string) => s.toLowerCase();
+const ident = (s: string) => `"${s.replace(/"/g, '""')}"`;
+const findTable = <T extends { name: string }>(tables: T[], spec: SchemaSpec, key: string): T | undefined => {
+  const names = (spec.tables[key] ?? [key]).map(norm);
+  return tables.find((t) => names.includes(norm(t.name)));
+};
+
+/** True when the table's CHECK constraints over the named columns refuse `bad` and accept `good`. */
+async function probeChecks(db: PGlite, oid: number, check: Extract<Check, { kind: "rejects" }>): Promise<boolean> {
+  const attrs = await db.query<{ attnum: number; attname: string; type: string }>(
+    `SELECT attnum::int, attname, format_type(atttypid, atttypmod) AS type FROM pg_attribute
+     WHERE attrelid = $1 AND attnum > 0 AND NOT attisdropped`,
+    [oid],
+  );
+  const cols = check.columns.map((group) => attrs.rows.find((a) => group.map(norm).includes(norm(a.attname))));
+  if (cols.some((c) => !c)) return false;
+  const found = cols as { attnum: number; attname: string; type: string }[];
+  const cons = await db.query<{ expr: string; conkey: number[] | null }>(
+    `SELECT pg_get_expr(conbin, conrelid) AS expr, conkey::int[] AS conkey FROM pg_constraint WHERE conrelid = $1 AND contype = 'c'`,
+    [oid],
+  );
+  // Only constraints that depend on nothing but the probed columns can be evaluated.
+  const usable = cons.rows.filter((c) => (c.conkey ?? []).length > 0 && c.conkey!.every((n) => found.some((f) => f.attnum === n)));
+  const refuses = async (values: number[]) => {
+    const row = found.map((f, i) => `'${Number(values[i])}'::${f.type} AS ${ident(f.attname)}`).join(", ");
+    for (const c of usable) {
+      // A CHECK is violated only when it is FALSE; NULL (unknown) lets the row in.
+      const r = await db.query<{ ok: boolean | null }>(`SELECT (${c.expr}) AS ok FROM (SELECT ${row}) AS probe`);
+      if (r.rows[0].ok === false) return true;
+    }
+    return false;
+  };
+  for (const row of check.bad) if (!(await refuses(row))) return false;
+  return !(await refuses(check.good));
+}
+
+/** Run `ddl` in a scratch schema and read the catalog back (probing `spec`'s value rules). Throws on SQL errors. */
+export async function introspect(db: PGlite, ddl: string, spec?: SchemaSpec): Promise<SchemaInfo> {
   const schema = `sd_${Date.now().toString(36)}_${counter++}`;
   await db.exec(`CREATE SCHEMA ${schema}`);
   try {
@@ -121,22 +165,24 @@ export async function introspect(db: PGlite, ddl: string): Promise<SchemaInfo> {
         checks: cons.rows.filter((c) => c.contype === "c").length,
       });
     }
-    return { tables: out };
+    const probes: Record<string, boolean> = {};
+    for (const c of spec?.checks ?? []) {
+      if (c.kind !== "rejects") continue;
+      const t = findTable(tables.rows.map((x) => ({ name: x.relname, oid: x.oid })), spec!, c.table);
+      probes[c.label] = t ? await probeChecks(db, t.oid, c) : false;
+    }
+    return { tables: out, probes };
   } finally {
     await db.exec(`RESET search_path`);
     await db.exec(`DROP SCHEMA ${schema} CASCADE`);
   }
 }
 
-const norm = (s: string) => s.toLowerCase();
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 /** Evaluate every check of `spec` against an introspected schema. */
 export function checkSchema(info: SchemaInfo, spec: SchemaSpec): SchemaGrade {
-  const find = (key: string): TableInfo | undefined => {
-    const names = (spec.tables[key] ?? [key]).map(norm);
-    return info.tables.find((t) => names.includes(norm(t.name)));
-  };
+  const find = (key: string) => findTable(info.tables, spec, key);
   const results: CheckResult[] = spec.checks.map((c): CheckResult => {
     const fail = (detail: string): CheckResult => ({ label: c.label, ok: false, detail });
     const pass: CheckResult = { label: c.label, ok: true };
@@ -175,10 +221,17 @@ export function checkSchema(info: SchemaInfo, spec: SchemaSpec): SchemaGrade {
       }
       case "index": {
         const lead = c.leading.map(norm);
-        return t.indexes.some((i) => !i.partial && lead.includes(norm(i.columns[0] ?? "")))
+        const next = c.then?.map(norm);
+        return t.indexes.some((i) => !i.partial && lead.includes(norm(i.columns[0] ?? "")) && (!next || next.includes(norm(i.columns[1] ?? ""))))
           ? pass
-          : fail(`${t.name} has no index led by ${c.leading.join(" / ")}, so that lookup scans the table.`);
+          : fail(
+              next
+                ? `${t.name} has no index on (${c.leading[0]}, ${c.then![0]}), so reading one page means sorting or scanning.`
+                : `${t.name} has no index led by ${c.leading.join(" / ")}, so that lookup scans the table.`,
+            );
       }
+      case "rejects":
+        return info.probes[c.label] ? pass : fail(`${t.name}'s CHECK constraints do not enforce this rule.`);
       case "exclusion":
         return t.exclusions > 0 ? pass : fail(`${t.name} has no EXCLUDE constraint.`);
       case "notNull": {
@@ -199,7 +252,7 @@ export function checkSchema(info: SchemaInfo, spec: SchemaSpec): SchemaGrade {
 /** Run the player's script and grade it. SQL errors come back as `error`. */
 export async function gradeSchema(db: PGlite, ddl: string, spec: SchemaSpec): Promise<SchemaGrade> {
   try {
-    return checkSchema(await introspect(db, ddl), spec);
+    return checkSchema(await introspect(db, ddl, spec), spec);
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e), results: [], passed: 0, total: spec.checks.length };
   }
