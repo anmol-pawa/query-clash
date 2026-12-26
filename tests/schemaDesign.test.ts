@@ -175,6 +175,98 @@ describe("inventory", () => {
   });
 });
 
+describe("ride hailing", () => {
+  const good = drill("rides").solution;
+  const grade = async (ddl: string) => failed(await gradeSchema(db, ddl, spec("rides")));
+  const DRIVER_LIVE = "A driver cannot be on two live rides";
+  const RIDER_LIVE = "A rider cannot have two open requests";
+  const driverIndex = (def: string) => good.replace(/CREATE UNIQUE INDEX one_live_ride_per_driver[^;]*;/, def);
+  it("rejects a driver rule that is missing, unfiltered, not unique or filtered on the wrong statuses", async () => {
+    expect(await grade(driverIndex(""))).toEqual([DRIVER_LIVE]);
+    expect(await grade(driverIndex("CREATE UNIQUE INDEX d ON rides (driver_id);"))).toContain(DRIVER_LIVE);
+    expect(await grade(driverIndex("CREATE INDEX d ON rides (driver_id) WHERE status IN ('accepted','in_progress');"))).toEqual([DRIVER_LIVE]);
+    expect(await grade(driverIndex("CREATE UNIQUE INDEX d ON rides (driver_id) WHERE status = 'in_progress';"))).toEqual([DRIVER_LIVE]);
+    expect(await grade(driverIndex("CREATE UNIQUE INDEX d ON rides (driver_id) WHERE status <> 'cancelled';"))).toEqual([DRIVER_LIVE]);
+  });
+  it("accepts other spellings of the predicate, including an enum status", async () => {
+    expect(await grade(driverIndex("CREATE UNIQUE INDEX d ON rides (driver_id) WHERE driver_id IS NOT NULL AND status NOT IN ('requested','completed','cancelled');"))).toEqual([]);
+    const enumed = good
+      .replace("CREATE TABLE rides (", "CREATE TYPE ride_status AS ENUM ('requested','accepted','in_progress','completed','cancelled');\nCREATE TABLE rides (")
+      .replace(/status text NOT NULL[^\n]*\n\s*CHECK \(status IN [^\n]*,/, "status ride_status NOT NULL DEFAULT 'requested',");
+    expect(enumed).not.toContain("status text");
+    expect(await grade(enumed)).toEqual([]);
+  });
+  it("rejects a floating-point fare, a mandatory driver and a full scan for nearby drivers", async () => {
+    expect(await grade(good.replace("fare_cents bigint", "fare_cents double precision"))).toEqual(["The fare is exact (never floating point)"]);
+    expect(await grade(good.replace("driver_id bigint REFERENCES", "driver_id bigint NOT NULL REFERENCES"))).toEqual([
+      "A requested ride has no driver yet (driver_id allows NULL)",
+    ]);
+    expect(await grade(good.replace(/CREATE INDEX driver_locations_position[^;]*;/, ""))).toEqual([
+      "Nearby drivers: a spatial or grid-cell index on positions",
+    ]);
+    expect(await grade(good.replace(/CREATE INDEX driver_locations_position[^;]*;/, "CREATE INDEX g ON driver_locations (geohash);").replace("position point NOT NULL,", "position point NOT NULL, geohash text,"))).toEqual([]);
+  });
+  it("the reference design really blocks double booking, and frees the driver afterwards", async () => {
+    await db.exec("BEGIN");
+    try {
+      await db.exec(good);
+      await db.exec(`INSERT INTO riders VALUES (1,'a'),(2,'b'); INSERT INTO drivers VALUES (9,'d');
+        INSERT INTO rides (id, rider_id, driver_id, status) VALUES (1,1,9,'accepted')`);
+      for (const bad of ["(2,2,9,'in_progress')", "(3,1,NULL,'requested')"]) {
+        await db.exec("SAVEPOINT s");
+        await expect(db.exec(`INSERT INTO rides (id, rider_id, driver_id, status) VALUES ${bad}`)).rejects.toThrow(/unique/);
+        await db.exec("ROLLBACK TO SAVEPOINT s");
+      }
+      await db.exec("UPDATE rides SET status = 'completed' WHERE id = 1");
+      await db.exec("INSERT INTO rides (id, rider_id, driver_id, status) VALUES (4,2,9,'accepted')");
+      await db.exec("INSERT INTO driver_locations (driver_id, position) VALUES (9, point(1,1))");
+      const near = await db.query<{ driver_id: number }>("SELECT driver_id FROM driver_locations ORDER BY position <-> point(0,0) LIMIT 1");
+      expect(Number(near.rows[0].driver_id)).toBe(9);
+    } finally {
+      await db.exec("ROLLBACK");
+    }
+  });
+});
+
+describe("ledger", () => {
+  const good = drill("ledger").solution;
+  const grade = async (ddl: string) => failed(await gradeSchema(db, ddl, spec("ledger")));
+  const BALANCE = "A deferred constraint trigger checks the balance at COMMIT";
+  it("rejects float money, zero entries and a retriable transaction", async () => {
+    expect(await grade(good.replace("amount bigint", "amount real"))).toEqual(["Money is exact (never floating point)"]);
+    expect(await grade(good.replace(" CHECK (amount <> 0)", ""))).toEqual(["The database refuses a zero-amount entry"]);
+    expect(await grade(good.replace("idempotency_key text NOT NULL UNIQUE", "idempotency_key text NOT NULL"))).toEqual([
+      "A retried payment cannot post twice (idempotency key)",
+    ]);
+  });
+  it("rejects a balance check that runs per statement or row immediately, and mutable entries", async () => {
+    const immediate = good.replace("CREATE CONSTRAINT TRIGGER", "CREATE TRIGGER").replace("  DEFERRABLE INITIALLY DEFERRED\n", "");
+    expect(await grade(immediate)).toEqual([BALANCE]);
+    expect(await grade(good.replace("  DEFERRABLE INITIALLY DEFERRED\n", ""))).toEqual([BALANCE]);
+    expect(await grade(good.replace("BEFORE UPDATE OR DELETE", "BEFORE UPDATE"))).toEqual(["Posted entries cannot be updated or deleted (trigger)"]);
+  });
+  it("the reference design really enforces balance per currency and immutability", async () => {
+    await db.exec("CREATE SCHEMA led; SET search_path TO led");
+    try {
+      await db.exec(good);
+      await db.exec("INSERT INTO accounts VALUES (1,'USD'),(2,'USD'),(3,'EUR')");
+      const post = (id: number, lines: string) =>
+        db.transaction(async (tx) => {
+          await tx.exec(`INSERT INTO transactions (id, idempotency_key) VALUES (${id}, 'k${id}'); INSERT INTO entries VALUES ${lines}`);
+        });
+      await post(1, "(1,1,1,500),(2,1,2,-500)");
+      await expect(post(2, "(3,2,1,500),(4,2,2,-400)")).rejects.toThrow(/does not balance/);
+      await expect(post(3, "(5,3,1,500),(6,3,3,-500)")).rejects.toThrow(/does not balance/);
+      await expect(db.exec("UPDATE entries SET amount = 1")).rejects.toThrow(/append-only/);
+      await expect(db.exec("DELETE FROM entries")).rejects.toThrow(/append-only/);
+      const n = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM entries");
+      expect(n.rows[0].n).toBe(2);
+    } finally {
+      await db.exec("RESET search_path; DROP SCHEMA led CASCADE");
+    }
+  });
+});
+
 describe("schema drills", () => {
   it("has one drill per spec", () => {
     expect(SCHEMA_DRILLS.map((d) => d.id).sort()).toEqual(SCHEMA_SPECS.map((s) => s.id).sort());

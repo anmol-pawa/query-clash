@@ -245,7 +245,7 @@ Each chapter is three or four boxes: (a) 5-6 missions with hidden edge-case data
 
 - [ ] L1. Schema-design scenarios 3 → 10 (chat, inventory, ride hailing, double-entry ledger, multi-tenant SaaS, analytics events, social feed): each a spec for `lib/dbms/schemaDesign.ts` with good and bad designs in tests. Two per box.
   - [x] L1a. (done: `chat` (11 checks) and `inventory` (12 checks) drills in `content/interview/schemaScenarios.ts`; new `rejects` check that probes CHECK constraints with values, and a `then` column for composite indexes.)
-  - [ ] L1b. Ride hailing and double-entry ledger.
+  - [x] L1b. (done: `rides` (14 checks) and `ledger` (15 checks) drills; new checks `onePer` (probes a partial unique index's predicate), `nullable`, `exact`, `spatial`, `deferredTrigger`, `appendOnly`.) Ride hailing and double-entry ledger.
   - [ ] L1c. Multi-tenant SaaS and analytics events.
   - [ ] L1d. Social feed.
 - [ ] L2. Data-layer case studies ("design the data layer for X"): 8 scenarios asking for partition key, index set, read and write path, and capacity numbers computed by solver code (rows, bytes, QPS, index size), with trade-offs stated both ways.

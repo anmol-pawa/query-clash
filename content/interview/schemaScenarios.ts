@@ -16,6 +16,15 @@ const RESERVED = ["reserved", "reserved_qty", "reserved_quantity", "allocated"];
 const PRODUCT = ["product_id", "item_id", "sku_id", "sku"];
 const WAREHOUSE = ["warehouse_id", "location_id", "store_id"];
 
+const RIDER = ["rider_id", "passenger_id", "user_id"];
+const DRIVER = ["driver_id"];
+const STATUS = ["status", "state"];
+const FARE = ["fare_cents", "fare", "fare_amount", "price_cents", "price"];
+const ACCOUNT = ["account_id"];
+const TXN = ["transaction_id", "txn_id", "transfer_id", "journal_id"];
+const AMOUNT = ["amount", "amount_cents", "amount_minor"];
+const LEDGER_KEY = ["idempotency_key", "request_id", "external_id", "reference"];
+
 /** Rule specs for the build-the-tables drills (graded by lib/dbms/schemaDesign.ts). */
 export const SCHEMA_SPECS: SchemaSpec[] = [
   {
@@ -98,6 +107,56 @@ export const SCHEMA_SPECS: SchemaSpec[] = [
       { kind: "fk", label: "Movements reference products", from: "movements", to: "products" },
       { kind: "unique", label: "A retried request cannot be applied twice (idempotency key)", table: "movements", columns: [["idempotency_key"], ["request_id"], ["order_id", "product_id"], ["order_id", "product_id", "warehouse_id"]] },
       { kind: "index", label: "History: an index led by product on movements", table: "movements", leading: PRODUCT },
+    ],
+  },
+  {
+    id: "rides",
+    tables: {
+      riders: ["riders", "rider", "users", "passengers"],
+      drivers: ["drivers", "driver"],
+      rides: ["rides", "ride", "trips", "trip"],
+      driver_locations: ["driver_locations", "driver_location", "driver_positions", "locations"],
+    },
+    checks: [
+      { kind: "table", label: "A drivers table", names: ["drivers", "driver"] },
+      { kind: "table", label: "A rides table", names: ["rides", "ride", "trips", "trip"] },
+      { kind: "pk", label: "rides has a primary key", table: "rides" },
+      { kind: "fk", label: "rides references the rider", from: "rides", to: "riders" },
+      { kind: "fk", label: "rides references the driver", from: "rides", to: "drivers" },
+      { kind: "nullable", label: "A requested ride has no driver yet (driver_id allows NULL)", table: "rides", columns: DRIVER },
+      { kind: "notNull", label: "Ride status is NOT NULL (a NULL status escapes the partial indexes)", table: "rides", columns: [STATUS] },
+      { kind: "onePer", label: "A driver cannot be on two live rides", table: "rides", key: DRIVER, status: STATUS, live: ["accepted", "in_progress"], done: ["completed", "cancelled"] },
+      { kind: "onePer", label: "A rider cannot have two open requests", table: "rides", key: RIDER, status: STATUS, live: ["requested", "accepted", "in_progress"], done: ["completed", "cancelled"] },
+      { kind: "exact", label: "The fare is exact (never floating point)", table: "rides", columns: FARE },
+      { kind: "index", label: "Rider history: an index on (rider, time)", table: "rides", leading: RIDER, then: ["requested_at", "created_at", "id", "ride_id", "started_at"] },
+      { kind: "index", label: "Driver history: a full index led by driver (the partial one only covers live rides)", table: "rides", leading: DRIVER },
+      { kind: "unique", label: "One current position per driver", table: "driver_locations", columns: [["driver_id"]] },
+      { kind: "spatial", label: "Nearby drivers: a spatial or grid-cell index on positions", table: "driver_locations", cells: ["geohash", "cell_id", "geo_cell", "h3_index", "h3_cell"] },
+    ],
+  },
+  {
+    id: "ledger",
+    tables: {
+      accounts: ["accounts", "account", "ledger_accounts"],
+      transactions: ["transactions", "transaction", "transfers", "journals", "ledger_transactions"],
+      entries: ["entries", "ledger_entries", "postings", "ledger_lines", "journal_lines", "transaction_lines"],
+    },
+    checks: [
+      { kind: "table", label: "An accounts table", names: ["accounts", "account", "ledger_accounts"] },
+      { kind: "table", label: "A transactions (journal header) table", names: ["transactions", "transaction", "transfers", "journals", "ledger_transactions"] },
+      { kind: "table", label: "A ledger entries table", names: ["entries", "ledger_entries", "postings", "ledger_lines", "journal_lines", "transaction_lines"] },
+      { kind: "fk", label: "Entries reference their transaction", from: "entries", to: "transactions" },
+      { kind: "fk", label: "Entries reference an account", from: "entries", to: "accounts" },
+      { kind: "notNull", label: "An entry's transaction, account and amount are NOT NULL", table: "entries", columns: [TXN, ACCOUNT, AMOUNT] },
+      { kind: "exact", label: "Money is exact (never floating point)", table: "entries", columns: AMOUNT },
+      { kind: "rejects", label: "The database refuses a zero-amount entry", table: "entries", columns: [AMOUNT], bad: [[0]], good: [5] },
+      { kind: "notNull", label: "Every account has a currency", table: "accounts", columns: [["currency", "currency_code"]] },
+      { kind: "unique", label: "A retried payment cannot post twice (idempotency key)", table: "transactions", columns: LEDGER_KEY.map((k) => [k]) },
+      { kind: "notNull", label: "The idempotency key is NOT NULL", table: "transactions", columns: [LEDGER_KEY] },
+      { kind: "index", label: "Statement: an index on (account, time or id)", table: "entries", leading: ACCOUNT, then: ["created_at", "posted_at", "id", "entry_id"] },
+      { kind: "index", label: "An index led by the transaction, to read all its lines", table: "entries", leading: TXN },
+      { kind: "deferredTrigger", label: "A deferred constraint trigger checks the balance at COMMIT", table: "entries" },
+      { kind: "appendOnly", label: "Posted entries cannot be updated or deleted (trigger)", table: "entries" },
     ],
   },
 ];
@@ -226,5 +285,81 @@ CREATE TABLE stock_movements (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX stock_movements_product_idx ON stock_movements (product_id, created_at);`,
+  },
+  {
+    id: "rides",
+    title: "Ride hailing",
+    icon: "🚕",
+    brief: "Riders request rides and drivers accept them. A ride's status is one of 'requested', 'accepted', 'in_progress', 'completed' or 'cancelled', and it has a fare. The database itself must stop a driver being on two live rides and a rider having two open requests. Both sides page through their history, and matching needs the drivers nearest a pickup point from their latest positions.",
+    hint: "A UNIQUE index with a WHERE clause enforces a rule over only some rows: one on rides (driver_id) for live statuses, one on rides (rider_id) for open ones. History needs its own full indexes. Keep one position row per driver (upsert it) with a GiST index on a point column; production systems use PostGIS or grid cells such as geohash or H3. Accept a ride with UPDATE ... WHERE id = $1 AND status = 'requested' and check the row count.",
+    starter: "CREATE TABLE riders (\n  id bigint PRIMARY KEY,\n  name text NOT NULL\n);\n\n-- add drivers, rides and driver_locations\n",
+    solution: `CREATE TABLE riders (id bigint PRIMARY KEY, name text NOT NULL);
+CREATE TABLE drivers (id bigint PRIMARY KEY, name text NOT NULL);
+CREATE TABLE rides (
+  id bigint PRIMARY KEY,
+  rider_id bigint NOT NULL REFERENCES riders(id),
+  driver_id bigint REFERENCES drivers(id),
+  status text NOT NULL DEFAULT 'requested'
+    CHECK (status IN ('requested','accepted','in_progress','completed','cancelled')),
+  fare_cents bigint CHECK (fare_cents >= 0),
+  requested_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (driver_id IS NOT NULL OR status IN ('requested','cancelled'))
+);
+CREATE UNIQUE INDEX one_live_ride_per_driver ON rides (driver_id)
+  WHERE status IN ('accepted','in_progress');
+CREATE UNIQUE INDEX one_open_ride_per_rider ON rides (rider_id)
+  WHERE status IN ('requested','accepted','in_progress');
+CREATE INDEX rides_rider_history ON rides (rider_id, requested_at);
+CREATE INDEX rides_driver_history ON rides (driver_id, requested_at);
+CREATE TABLE driver_locations (
+  driver_id bigint PRIMARY KEY REFERENCES drivers(id),
+  position point NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX driver_locations_position ON driver_locations USING gist (position);`,
+  },
+  {
+    id: "ledger",
+    title: "Money ledger",
+    icon: "💰",
+    brief: "Build a double-entry ledger. Each account has a currency. A transaction has two or more entries with signed amounts (positive is a debit, negative a credit) that must sum to zero in each currency. A client may retry a payment with the same key. Posted entries are never edited: mistakes are fixed by a reversing transaction. Enforce these rules in the database.",
+    hint: "A CHECK sees one row, so it cannot compare the lines of a transaction. Use CREATE CONSTRAINT TRIGGER ... AFTER INSERT ... DEFERRABLE INITIALLY DEFERRED, which runs at COMMIT when every line is in. Block UPDATE and DELETE with a second trigger (and revoke TRUNCATE from the application role). Put a UNIQUE key on the transaction, keep money in integer minor units or numeric, and index entries by (account_id, id) for statements.",
+    starter: "CREATE TABLE accounts (\n  id bigint PRIMARY KEY,\n  currency text NOT NULL\n);\n\n-- add transactions, entries and the rules\n",
+    solution: `CREATE TABLE accounts (id bigint PRIMARY KEY, currency text NOT NULL);
+CREATE TABLE transactions (
+  id bigint PRIMARY KEY,
+  idempotency_key text NOT NULL UNIQUE,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE entries (
+  id bigint PRIMARY KEY,
+  transaction_id bigint NOT NULL REFERENCES transactions(id),
+  account_id bigint NOT NULL REFERENCES accounts(id),
+  amount bigint NOT NULL CHECK (amount <> 0)
+);
+CREATE INDEX entries_account_idx ON entries (account_id, id);
+CREATE INDEX entries_transaction_idx ON entries (transaction_id);
+
+CREATE FUNCTION assert_balanced() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM entries e JOIN accounts a ON a.id = e.account_id
+    WHERE e.transaction_id = NEW.transaction_id
+    GROUP BY a.currency HAVING sum(e.amount) <> 0
+  ) THEN
+    RAISE EXCEPTION 'transaction % does not balance', NEW.transaction_id;
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER entries_balanced AFTER INSERT ON entries
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION assert_balanced();
+
+CREATE FUNCTION forbid_change() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'ledger entries are append-only';
+END $$;
+CREATE TRIGGER entries_append_only BEFORE UPDATE OR DELETE ON entries
+  FOR EACH ROW EXECUTE FUNCTION forbid_change();`,
   },
 ];
