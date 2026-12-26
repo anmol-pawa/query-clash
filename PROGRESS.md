@@ -1186,3 +1186,12 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: lint, typecheck, 1135 tests, build, build:pages. Tests include bad designs per rule, and the reference inventory design refusing an oversell on PGlite. Playwright on the static export at 1280x900 and iPhone 14: starters fail, reference designs score 11/11 and 12/12, no console errors, no horizontal overflow; chat (desktop) and inventory (iPhone) screenshots inspected.
 - Known gaps: the grader cannot see application behaviour (the conditional reserve update is only in the hint and a test). Only CHECK constraints whose columns are all among the probed ones are evaluated.
 - Next: L1b (ride hailing and double-entry ledger).
+
+## 2026-12-27 - L1b: ride hailing and ledger schema drills
+
+- Hygiene: lock taken; no unmerged work branches (only the Dependabot branch, open PR #1, and `gh-pages`). `add_repo` was not available; the repo was already cloned.
+- Schema Forge now has seven drills. `rides`: one live ride per driver and one open request per rider (partial unique indexes), nullable driver, exact fare, history indexes, one position per driver with a spatial or grid-cell index. `ledger`: exact non-zero amounts, currency, idempotent posting, statement index, deferred balance trigger, append-only trigger.
+- Grader: `onePer` evaluates the partial index predicate against every status, so other spellings and enum types pass. Also `nullable`, `exact`, `spatial`, `deferredTrigger`, `appendOnly`.
+- Verified: lint, typecheck, 1146 tests, build, build:pages. Tests run the reference designs on PGlite (double booking refused, unbalanced and cross-currency transactions refused at COMMIT, updates and deletes refused) and fail each bad design on its own check. Playwright on the static export at 1280x900 and iPhone 14: starters fail, references score 14/14 and 15/15, no console errors, no horizontal overflow; screenshots inspected.
+- Known gaps: the grader checks that the ledger triggers exist with the right timing and events, not what their bodies do. The append-only check does not cover TRUNCATE (the hint does). `point` distance is planar; the hint points to PostGIS or grid cells.
+- Next: L1c (multi-tenant SaaS and analytics events).

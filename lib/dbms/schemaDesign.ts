@@ -2,26 +2,29 @@
  * Rule-based grader for "design the schema" drills. The player's CREATE TABLE
  * script runs in a throwaway schema on PGlite, the catalog is read back, and a
  * list of structural checks (tables, keys, foreign keys, junction tables,
- * indexes) is evaluated against it. Names are matched through alias lists so
+ * indexes, constraints, triggers) is evaluated against it. Names are matched through alias lists so
  * `follows`, `follow` and `user_follows` all count.
  */
 import type { PGlite } from "@electric-sql/pglite";
 
 export interface TableInfo {
   name: string;
-  columns: { name: string; notNull: boolean }[];
+  /** `type` is the SQL type name; a domain is reported as its base type. */
+  columns: { name: string; notNull: boolean; type: string }[];
   pk: string[];
   /** Unique constraints and unique indexes (PK excluded), by column list. */
   uniques: string[][];
   fks: { columns: string[]; refTable: string; refColumns: string[] }[];
   /** Every index (PK, unique and exclusion-backed included) with its column order. */
-  indexes: { columns: string[]; unique: boolean; partial: boolean }[];
+  indexes: { columns: string[]; unique: boolean; partial: boolean; method: string }[];
+  /** User triggers (internal foreign-key triggers excluded). */
+  triggers: { constraint: boolean; deferred: boolean; insert: boolean; update: boolean; delete: boolean }[];
   exclusions: number;
   checks: number;
 }
 export interface SchemaInfo {
   tables: TableInfo[];
-  /** Outcome of each `rejects` check, by label (probed while the scratch schema exists). */
+  /** Outcome of each `rejects` and `onePer` check, by label (probed while the scratch schema exists). */
   probes: Record<string, boolean>;
 }
 
@@ -42,6 +45,21 @@ export type Check =
    */
   | { kind: "rejects"; label: string; table: string; columns: string[][]; bad: number[][]; good: number[] }
   | { kind: "exclusion"; label: string; table: string }
+  /**
+   * A partial UNIQUE index on exactly the `key` column whose predicate holds for every `live` status and for
+   * no `done` one: at most one live row per key. Column lists are aliases.
+   */
+  | { kind: "onePer"; label: string; table: string; key: string[]; status: string[]; live: string[]; done: string[] }
+  /** The column (any alias) exists and allows NULL. */
+  | { kind: "nullable"; label: string; table: string; columns: string[] }
+  /** The column (any alias) is an integer, numeric or money type, never floating point. */
+  | { kind: "exact"; label: string; table: string; columns: string[] }
+  /** A GiST or SP-GiST index, or an index led by one of the `cells` columns (geohash, grid cell). */
+  | { kind: "spatial"; label: string; table: string; cells: string[] }
+  /** A constraint trigger on INSERT that is INITIALLY DEFERRED (its body is not inspected). */
+  | { kind: "deferredTrigger"; label: string; table: string }
+  /** Ordinary triggers cover both UPDATE and DELETE (their bodies are not inspected). */
+  | { kind: "appendOnly"; label: string; table: string }
   /** Columns that must be NOT NULL: one alias group per column (any alias in the group counts). */
   | { kind: "notNull"; label: string; table: string; columns: string[][] };
 
@@ -104,6 +122,43 @@ async function probeChecks(db: PGlite, oid: number, check: Extract<Check, { kind
   return !(await refuses(check.good));
 }
 
+/** True when some partial unique index on the key column covers exactly the live statuses. */
+async function probeOnePer(db: PGlite, oid: number, check: Extract<Check, { kind: "onePer" }>): Promise<boolean> {
+  const attrs = await db.query<{ attnum: number; attname: string; type: string }>(
+    `SELECT attnum::int, attname, format_type(atttypid, atttypmod) AS type FROM pg_attribute
+     WHERE attrelid = $1 AND attnum > 0 AND NOT attisdropped`,
+    [oid],
+  );
+  const column = (aliases: string[]) => attrs.rows.find((a) => aliases.map(norm).includes(norm(a.attname)));
+  const key = column(check.key);
+  const status = column(check.status);
+  if (!key || !status) return false;
+  const idx = await db.query<{ pred: string }>(
+    `SELECT pg_get_expr(indpred, indrelid) AS pred FROM pg_index
+     WHERE indrelid = $1 AND indisunique AND indpred IS NOT NULL AND indnkeyatts = 1 AND indkey[0] = $2`,
+    [oid, key.attnum],
+  );
+  // The predicate is evaluated on a one-row stand-in holding a non-null key and a status value.
+  const sample = key.type === "uuid" ? "00000000-0000-0000-0000-000000000001" : "1";
+  for (const { pred } of idx.rows) {
+    const holds = async (value: string) => {
+      const r = await db.query<{ ok: boolean | null }>(
+        `SELECT (${pred}) AS ok FROM (SELECT '${sample}'::${key.type} AS ${ident(key.attname)}, '${value.replace(/'/g, "''")}'::${status.type} AS ${ident(status.attname)}) AS probe`,
+      );
+      return r.rows[0].ok === true;
+    };
+    try {
+      let good = true;
+      for (const v of check.live) good = good && (await holds(v));
+      for (const v of check.done) good = good && !(await holds(v));
+      if (good) return true;
+    } catch {
+      // The predicate needs another column, or the status type lacks a value: not the rule asked for.
+    }
+  }
+  return false;
+}
+
 /** Run `ddl` in a scratch schema and read the catalog back (probing `spec`'s value rules). Throws on SQL errors. */
 export async function introspect(db: PGlite, ddl: string, spec?: SchemaSpec): Promise<SchemaInfo> {
   const schema = `sd_${Date.now().toString(36)}_${counter++}`;
@@ -120,9 +175,11 @@ export async function introspect(db: PGlite, ddl: string, spec?: SchemaSpec): Pr
     const oidName = new Map(tables.rows.map((t) => [t.oid, t.relname]));
     const out: TableInfo[] = [];
     for (const t of tables.rows) {
-      const cols = await db.query<{ attnum: number; attname: string; attnotnull: boolean }>(
-        `SELECT attnum::int, attname, attnotnull FROM pg_attribute
-         WHERE attrelid = $1 AND attnum > 0 AND NOT attisdropped ORDER BY attnum`,
+      const cols = await db.query<{ attnum: number; attname: string; attnotnull: boolean; type: string }>(
+        `SELECT a.attnum::int, a.attname, a.attnotnull,
+                CASE WHEN t.typtype = 'd' THEN format_type(t.typbasetype, t.typtypmod) ELSE format_type(a.atttypid, a.atttypmod) END AS type
+         FROM pg_attribute a JOIN pg_type t ON t.oid = a.atttypid
+         WHERE a.attrelid = $1 AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum`,
         [t.oid],
       );
       const byNum = new Map(cols.rows.map((c) => [c.attnum, c.attname]));
@@ -132,9 +189,16 @@ export async function introspect(db: PGlite, ddl: string, spec?: SchemaSpec): Pr
          FROM pg_constraint WHERE conrelid = $1`,
         [t.oid],
       );
-      const idx = await db.query<{ cols: number[]; indisunique: boolean; indisprimary: boolean; partial: boolean }>(
-        `SELECT indkey::int2[]::int[] AS cols, indisunique, indisprimary, indpred IS NOT NULL AS partial
-         FROM pg_index WHERE indrelid = $1`,
+      const idx = await db.query<{ cols: number[]; indisunique: boolean; indisprimary: boolean; partial: boolean; method: string }>(
+        `SELECT i.indkey::int2[]::int[] AS cols, i.indisunique, i.indisprimary, i.indpred IS NOT NULL AS partial, am.amname AS method
+         FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_am am ON am.oid = c.relam
+         WHERE i.indrelid = $1`,
+        [t.oid],
+      );
+      // tgtype bits: 4 INSERT, 8 DELETE, 16 UPDATE.
+      const trg = await db.query<{ tgtype: number; constraint: boolean; deferred: boolean }>(
+        `SELECT tgtype::int, tgconstraint <> 0 AS "constraint", tginitdeferred AS deferred
+         FROM pg_trigger WHERE tgrelid = $1 AND NOT tgisinternal AND tgenabled <> 'D'`,
         [t.oid],
       );
       const pk = cons.rows.find((c) => c.contype === "p");
@@ -156,20 +220,27 @@ export async function introspect(db: PGlite, ddl: string, spec?: SchemaSpec): Pr
       }
       out.push({
         name: t.relname,
-        columns: cols.rows.map((c) => ({ name: c.attname, notNull: c.attnotnull })),
+        columns: cols.rows.map((c) => ({ name: c.attname, notNull: c.attnotnull, type: c.type })),
         pk: pk ? names(pk.conkey) : [],
         uniques: idx.rows.filter((i) => i.indisunique && !i.indisprimary && !i.partial).map((i) => names(i.cols)),
         fks,
-        indexes: idx.rows.map((i) => ({ columns: names(i.cols), unique: i.indisunique, partial: i.partial })),
+        indexes: idx.rows.map((i) => ({ columns: names(i.cols), unique: i.indisunique, partial: i.partial, method: i.method })),
+        triggers: trg.rows.map((g) => ({
+          constraint: g.constraint,
+          deferred: g.deferred,
+          insert: (g.tgtype & 4) !== 0,
+          delete: (g.tgtype & 8) !== 0,
+          update: (g.tgtype & 16) !== 0,
+        })),
         exclusions: cons.rows.filter((c) => c.contype === "x").length,
         checks: cons.rows.filter((c) => c.contype === "c").length,
       });
     }
     const probes: Record<string, boolean> = {};
     for (const c of spec?.checks ?? []) {
-      if (c.kind !== "rejects") continue;
+      if (c.kind !== "rejects" && c.kind !== "onePer") continue;
       const t = findTable(tables.rows.map((x) => ({ name: x.relname, oid: x.oid })), spec!, c.table);
-      probes[c.label] = t ? await probeChecks(db, t.oid, c) : false;
+      probes[c.label] = !t ? false : c.kind === "rejects" ? await probeChecks(db, t.oid, c) : await probeOnePer(db, t.oid, c);
     }
     return { tables: out, probes };
   } finally {
@@ -232,6 +303,34 @@ export function checkSchema(info: SchemaInfo, spec: SchemaSpec): SchemaGrade {
       }
       case "rejects":
         return info.probes[c.label] ? pass : fail(`${t.name}'s CHECK constraints do not enforce this rule.`);
+      case "onePer":
+        return info.probes[c.label]
+          ? pass
+          : fail(`${t.name} needs a partial UNIQUE index on (${c.key[0]}) WHERE ${c.status[0]} IN (${c.live.map((v) => `'${v}'`).join(", ")}).`);
+      case "nullable": {
+        const col = t.columns.find((x) => c.columns.map(norm).includes(norm(x.name)));
+        return col && !col.notNull && !t.pk.includes(col.name) ? pass : fail(`${t.name}.${c.columns[0]} should exist and allow NULL.`);
+      }
+      case "exact": {
+        const col = t.columns.find((x) => c.columns.map(norm).includes(norm(x.name)));
+        return col && /^(smallint|integer|bigint|money|numeric(\(.*\))?)$/.test(col.type)
+          ? pass
+          : fail(col ? `${t.name}.${col.name} is ${col.type}; use integer minor units or numeric.` : `${t.name} has no ${c.columns[0]} column.`);
+      }
+      case "spatial": {
+        const cells = c.cells.map(norm);
+        return t.indexes.some((i) => i.method === "gist" || i.method === "spgist" || cells.includes(norm(i.columns[0] ?? "")))
+          ? pass
+          : fail(`${t.name} has no spatial index (GiST) or grid-cell index, so finding nearby rows scans every position.`);
+      }
+      case "deferredTrigger":
+        return t.triggers.some((g) => g.constraint && g.deferred && g.insert)
+          ? pass
+          : fail(`${t.name} has no CONSTRAINT TRIGGER ... DEFERRABLE INITIALLY DEFERRED on INSERT.`);
+      case "appendOnly": {
+        const own = t.triggers.filter((g) => !g.constraint);
+        return own.some((g) => g.update) && own.some((g) => g.delete) ? pass : fail(`${t.name} has no trigger covering both UPDATE and DELETE.`);
+      }
       case "exclusion":
         return t.exclusions > 0 ? pass : fail(`${t.name} has no EXCLUDE constraint.`);
       case "notNull": {
