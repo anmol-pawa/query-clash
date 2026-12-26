@@ -1,0 +1,33 @@
+1:"$Sreact.fragment"
+2:"/query-clash/_next/static/chunks/234x_ceqmp5ze.js"
+3:I[39756,["$2"],"default"]
+4:I[37457,["$2"],"default"]
+5:"/query-clash/_next/static/chunks/2-ue40fbvxqhl.js"
+6:I[22016,["$2","$5"],""]
+7:I[64576,["$2"],"PwaRegister"]
+c:"/query-clash/_next/static/chunks/3sr_j0pgh0b_t.js"
+d:"/query-clash/_next/static/chunks/06k_nzhb5rk-b.js"
+e:I[71055,["$2","$c","$d"],"NavLink"]
+f:I[39799,["$2","$c","$d"],"BTreeVisualizer"]
+10:I[97367,["$2"],"OutletBoundary"]
+11:"$Sreact.suspense"
+13:"ViewportBoundary"
+14:I[97367,["$2"],"$13"]
+16:"MetadataBoundary"
+17:I[97367,["$2"],"$16"]
+19:I[68027,["$2"],"default",1]
+:HL["/query-clash/_next/static/chunks/0087vv5tu-3_1.css","style"]
+:HL["/query-clash/_next/static/chunks/2wvyzytucvoz8.css","style"]
+:HL["/query-clash/_next/static/media/486a103cae33528f-s.p.309ilb452anpd.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+:HL["/query-clash/_next/static/media/53897e768d329f66-s.p.3t6q91iet4nsy.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+:HL["/query-clash/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+9:X
+b:[["children",{"s":"__PAGE__","h":512,"d":{"r":["$","$1","c",{"children":[["$","main",null,{"className":"mx-auto max-w-4xl px-4 py-6","children":[["$","header",null,{"className":"flex flex-wrap items-center gap-x-4 gap-y-2","children":[["$","$Le",null,{"href":"/interview","children":"← Interview"}],["$","h1",null,{"className":"px-shadow font-display text-2xl tracking-[0.2em]","children":"B+ TREE LAB"}]]}],["$","p",null,{"className":"mt-2 max-w-2xl text-sm text-white/60","children":["Insert keys one at a time. A leaf that reaches n keys splits ceil(n/2) | rest and ",["$","em",null,{"children":"copies"}]," the first key of the right half up; an internal node that reaches n keys splits around its middle key, which ",["$","em",null,{"children":"moves"}]," up."]}],["$","div",null,{"className":"mt-4","children":["$","$Lf",null,{}]}]]}],[["$","script","script-0",{"src":"/query-clash/_next/static/chunks/3sr_j0pgh0b_t.js","async":true,"nonce":"$undefined"}],["$","script","script-1",{"src":"/query-clash/_next/static/chunks/06k_nzhb5rk-b.js","async":true,"nonce":"$undefined"}]],["$","$L10",null,{"children":["$","$11",null,{"name":"Next.MetadataOutlet","children":"$@12"}]}]]}],"p":false,"v":null}}]]
+a:[["children",{"s":"btree","h":512,"d":{"r":["$","$1","c",{"children":[null,["$","$L3",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L4",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":"$undefined","forbidden":"$undefined","unauthorized":"$undefined"}]]}],"p":false,"v":"$9"},"c":"$Qb"}]]
+8:[["children",{"s":"interview","h":512,"d":{"r":["$","$1","c",{"children":[null,["$","$L3",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L4",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":"$undefined","forbidden":"$undefined","unauthorized":"$undefined"}]]}],"p":false,"v":"$9"},"c":"$Qa"}]]
+0:{"P":null,"c":["","interview","btree",""],"q":"","i":false,"t":{"t":{"s":"","h":528,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/query-clash/_next/static/chunks/0087vv5tu-3_1.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}],["$","link","1",{"rel":"stylesheet","href":"/query-clash/_next/static/chunks/2wvyzytucvoz8.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}],["$","script","script-0",{"src":"/query-clash/_next/static/chunks/234x_ceqmp5ze.js","async":true,"nonce":"$undefined"}]],["$","html",null,{"lang":"en","className":"r7opxW_variable auY9QW_variable u-EJdW_variable h-full","children":["$","body",null,{"className":"min-h-full","children":[["$","$L3",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L4",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":[["$","main",null,{"className":"flex min-h-dvh flex-col items-center justify-center gap-4 text-center","children":[["$","div",null,{"className":"font-display text-6xl font-black text-[var(--accent)] neon-text","children":"ORA-00942"}],["$","p",null,{"className":"text-white/60","children":"table or view does not exist — this page isn't in the schema."}],["$","$L6",null,{"href":"/","className":"text-sm text-white/80 underline","children":"Back to the main menu"}]]}],[]],"forbidden":"$undefined","unauthorized":"$undefined"}],["$","$L7",null,{}]]}]}]]}],"p":false,"v":null},"c":"$Q8"},"h":{"r":["$","$1","h",{"children":[null,["$","$L14",null,{"children":"$L15"}],["$","$L17",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$11",null,{"name":"Next.Metadata","children":"$L18"}]}],null]}],["$","meta",null,{"name":"next-size-adjust","content":""}]]}],"p":false,"v":null}},"m":"$undefined","G":["$19",[["$","link","0",{"rel":"stylesheet","href":"/query-clash/_next/static/chunks/0087vv5tu-3_1.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}],["$","link","1",{"rel":"stylesheet","href":"/query-clash/_next/static/chunks/2wvyzytucvoz8.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}]]],"S":true,"r":"$undefined","s":"$undefined","a":"$undefined","p":"$undefined","d":"$undefined","b":"nbetKwvbgh-i2rZEgbnDF"}
+9:C
+15:[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1, viewport-fit=cover"}],["$","meta","2",{"name":"theme-color","content":"#07050f"}]]
+1a:I[27201,["$2"],"IconMark"]
+12:null
+18:[["$","title","0",{"children":"B+ tree visualizer · Query Clash"}],["$","meta","1",{"name":"description","content":"A 1v1 action battle game that teaches SQL from SELECT to recursive CTEs in both Oracle and PostgreSQL. Your queries are your spells."}],["$","link","2",{"rel":"manifest","href":"/query-clash/manifest.webmanifest","crossOrigin":"$undefined"}],["$","meta","3",{"name":"mobile-web-app-capable","content":"yes"}],["$","meta","4",{"name":"apple-mobile-web-app-title","content":"Query Clash"}],["$","meta","5",{"name":"apple-mobile-web-app-status-bar-style","content":"black-translucent"}],["$","link","6",{"rel":"icon","href":"/query-clash/icon.png?icon.34yeac6_qe87q.png","sizes":"64x64","type":"image/png"}],["$","link","7",{"rel":"apple-touch-icon","href":"/query-clash/apple-icon.png?apple-icon.2ke5k6v36r12s.png","sizes":"180x180","type":"image/png"}],["$","$L1a","8",{}]]

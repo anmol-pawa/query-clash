@@ -1,0 +1,37 @@
+1:"$Sreact.fragment"
+2:"/query-clash/_next/static/chunks/234x_ceqmp5ze.js"
+3:I[39756,["$2"],"default"]
+4:I[37457,["$2"],"default"]
+5:"/query-clash/_next/static/chunks/2-ue40fbvxqhl.js"
+6:I[22016,["$2","$5"],""]
+7:I[64576,["$2"],"PwaRegister"]
+10:"/query-clash/_next/static/chunks/2cskab5w9kib5.js"
+11:"/query-clash/_next/static/chunks/06k_nzhb5rk-b.js"
+12:"/query-clash/_next/static/chunks/2bt76cpkls304.js"
+13:I[71055,["$2","$10","$11","$12"],"NavLink"]
+14:I[55059,["$2","$10","$11","$12"],"SchemaLab"]
+15:I[97367,["$2"],"OutletBoundary"]
+16:"$Sreact.suspense"
+19:"ViewportBoundary"
+1a:I[97367,["$2"],"$19"]
+1b:"MetadataBoundary"
+1c:I[97367,["$2"],"$1b"]
+1d:I[27201,["$2"],"IconMark"]
+:HL["/query-clash/_next/static/chunks/0087vv5tu-3_1.css","style"]
+:HL["/query-clash/_next/static/chunks/2wvyzytucvoz8.css","style"]
+9:X
+c:X
+c:C
+f:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$1","c",{"children":[["$","main",null,{"className":"mx-auto max-w-4xl px-4 py-6","children":[["$","header",null,{"className":"flex flex-wrap items-center gap-x-4 gap-y-2","children":[["$","$L13",null,{"href":"/interview","children":"← Interview"}],["$","h1",null,{"className":"px-shadow font-display text-2xl tracking-[0.2em]","children":"SCHEMA FORGE"}]]}],["$","p",null,{"className":"mt-2 max-w-2xl text-sm text-white/60","children":"Write the CREATE TABLE statements for each scenario. Your script runs on a real PostgreSQL engine in a scratch schema, and its keys, foreign keys, indexes, constraints and triggers are checked against the rules an interviewer would look for."}],["$","div",null,{"className":"mt-4","children":["$","$L14",null,{}]}]]}],[["$","script","script-0",{"src":"/query-clash/_next/static/chunks/2cskab5w9kib5.js","async":true}],["$","script","script-1",{"src":"/query-clash/_next/static/chunks/06k_nzhb5rk-b.js","async":true}],["$","script","script-2",{"src":"/query-clash/_next/static/chunks/2bt76cpkls304.js","async":true}]],["$","$L15",null,{"children":["$","$16",null,{"name":"Next.MetadataOutlet","children":"$@17"}]}]]}],"p":"$@18","v":null,"s":"$9"}}]]
+d:[["children",{"s":"schema","h":96,"d":{"r":["$","$1","c",{"children":[null,["$","$L3",null,{"parallelRouterKey":"children","template":["$","$L4",null,{}]}]]}],"p":"$@e","v":"$c","s":"$9"},"c":"$Qf"}]]
+a:[["children",{"s":"interview","h":96,"d":{"r":["$","$1","c",{"children":[null,["$","$L3",null,{"parallelRouterKey":"children","template":["$","$L4",null,{}]}]]}],"p":"$@b","v":"$c","s":"$9"},"c":"$Qd"}]]
+0:{"t":{"t":{"s":"","h":80,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/query-clash/_next/static/chunks/0087vv5tu-3_1.css","precedence":"next"}],["$","link","1",{"rel":"stylesheet","href":"/query-clash/_next/static/chunks/2wvyzytucvoz8.css","precedence":"next"}],["$","script","script-0",{"src":"/query-clash/_next/static/chunks/234x_ceqmp5ze.js","async":true}]],["$","html",null,{"lang":"en","className":"r7opxW_variable auY9QW_variable u-EJdW_variable h-full","children":["$","body",null,{"className":"min-h-full","children":[["$","$L3",null,{"parallelRouterKey":"children","template":["$","$L4",null,{}],"notFound":[["$","main",null,{"className":"flex min-h-dvh flex-col items-center justify-center gap-4 text-center","children":[["$","div",null,{"className":"font-display text-6xl font-black text-[var(--accent)] neon-text","children":"ORA-00942"}],["$","p",null,{"className":"text-white/60","children":"table or view does not exist — this page isn't in the schema."}],["$","$L6",null,{"href":"/","className":"text-sm text-white/80 underline","children":"Back to the main menu"}]]}],[]]}],["$","$L7",null,{}]]}]}]]}],"p":"$@8","v":null,"s":"$9"},"c":"$Qa"},"h":{"r":["$","$1","h",{"children":[null,["$","$L1a",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1, viewport-fit=cover"}],["$","meta","2",{"name":"theme-color","content":"#07050f"}]]}],["$","$L1c",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$16",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"Schema design drills · Query Clash"}],["$","meta","1",{"name":"description","content":"A 1v1 action battle game that teaches SQL from SELECT to recursive CTEs in both Oracle and PostgreSQL. Your queries are your spells."}],["$","link","2",{"rel":"manifest","href":"/query-clash/manifest.webmanifest"}],["$","meta","3",{"name":"mobile-web-app-capable","content":"yes"}],["$","meta","4",{"name":"apple-mobile-web-app-title","content":"Query Clash"}],["$","meta","5",{"name":"apple-mobile-web-app-status-bar-style","content":"black-translucent"}],["$","link","6",{"rel":"icon","href":"/query-clash/icon.png?icon.34yeac6_qe87q.png","sizes":"64x64","type":"image/png"}],["$","link","7",{"rel":"apple-touch-icon","href":"/query-clash/apple-icon.png?apple-icon.2ke5k6v36r12s.png","sizes":"180x180","type":"image/png"}],["$","$L1d","8",{}]]}]}],null]}],["$","meta",null,{"name":"next-size-adjust","content":""}]]}],"p":"$@1e","v":null,"s":"$9"}},"u":"$@1f","b":"nbetKwvbgh-i2rZEgbnDF"}
+17:null
+9:300
+1f:true
+9:C
+e:"$undefined"
+b:"$undefined"
+8:"$undefined"
+1e:"$undefined"
+18:"$undefined"

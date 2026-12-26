@@ -1,0 +1,38 @@
+1:"$Sreact.fragment"
+2:"/query-clash/_next/static/chunks/234x_ceqmp5ze.js"
+3:I[39756,["$2"],"default"]
+4:I[37457,["$2"],"default"]
+5:"/query-clash/_next/static/chunks/2-ue40fbvxqhl.js"
+6:I[22016,["$2","$5"],""]
+7:I[64576,["$2"],"PwaRegister"]
+b:I[47257,["$2"],"ClientPageRoot"]
+c:"/query-clash/_next/static/chunks/2k6q92znpjdd7.js"
+d:"/query-clash/_next/static/chunks/1h12k4y2xuubc.js"
+e:"/query-clash/_next/static/chunks/0_zvowkwl7tdb.js"
+f:"/query-clash/_next/static/chunks/2ew-iz05p89t3.js"
+10:"/query-clash/_next/static/chunks/210p19h8ouoid.js"
+11:"/query-clash/_next/static/chunks/06k_nzhb5rk-b.js"
+12:I[54379,["$2","$c","$d","$e","$f","$10","$11"],"default"]
+15:I[97367,["$2"],"OutletBoundary"]
+16:"$Sreact.suspense"
+18:"ViewportBoundary"
+19:I[97367,["$2"],"$18"]
+1b:"MetadataBoundary"
+1c:I[97367,["$2"],"$1b"]
+1e:I[68027,["$2"],"default",1]
+:HL["/query-clash/_next/static/chunks/0087vv5tu-3_1.css","style"]
+:HL["/query-clash/_next/static/chunks/2wvyzytucvoz8.css","style"]
+:HL["/query-clash/_next/static/media/486a103cae33528f-s.p.309ilb452anpd.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+:HL["/query-clash/_next/static/media/53897e768d329f66-s.p.3t6q91iet4nsy.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+:HL["/query-clash/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+9:X
+a:[["children",{"s":"__PAGE__","h":512,"d":{"r":["$","$1","c",{"children":[["$","$Lb",null,{"Component":"$12","serverProvidedParams":{"searchParams":{},"params":{},"promises":["$@13","$@14"]}}],[["$","script","script-0",{"src":"/query-clash/_next/static/chunks/2k6q92znpjdd7.js","async":true,"nonce":"$undefined"}],["$","script","script-1",{"src":"/query-clash/_next/static/chunks/1h12k4y2xuubc.js","async":true,"nonce":"$undefined"}],["$","script","script-2",{"src":"/query-clash/_next/static/chunks/0_zvowkwl7tdb.js","async":true,"nonce":"$undefined"}],["$","script","script-3",{"src":"/query-clash/_next/static/chunks/2ew-iz05p89t3.js","async":true,"nonce":"$undefined"}],["$","script","script-4",{"src":"/query-clash/_next/static/chunks/210p19h8ouoid.js","async":true,"nonce":"$undefined"}],["$","script","script-5",{"src":"/query-clash/_next/static/chunks/06k_nzhb5rk-b.js","async":true,"nonce":"$undefined"}]],["$","$L15",null,{"children":["$","$16",null,{"name":"Next.MetadataOutlet","children":"$@17"}]}]]}],"p":false,"v":null}}]]
+8:[["children",{"s":"dialects","h":512,"d":{"r":["$","$1","c",{"children":[null,["$","$L3",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L4",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":"$undefined","forbidden":"$undefined","unauthorized":"$undefined"}]]}],"p":false,"v":"$9"},"c":"$Qa"}]]
+0:{"P":null,"c":["","dialects",""],"q":"","i":false,"t":{"t":{"s":"","h":528,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/query-clash/_next/static/chunks/0087vv5tu-3_1.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}],["$","link","1",{"rel":"stylesheet","href":"/query-clash/_next/static/chunks/2wvyzytucvoz8.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}],["$","script","script-0",{"src":"/query-clash/_next/static/chunks/234x_ceqmp5ze.js","async":true,"nonce":"$undefined"}]],["$","html",null,{"lang":"en","className":"r7opxW_variable auY9QW_variable u-EJdW_variable h-full","children":["$","body",null,{"className":"min-h-full","children":[["$","$L3",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L4",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":[["$","main",null,{"className":"flex min-h-dvh flex-col items-center justify-center gap-4 text-center","children":[["$","div",null,{"className":"font-display text-6xl font-black text-[var(--accent)] neon-text","children":"ORA-00942"}],["$","p",null,{"className":"text-white/60","children":"table or view does not exist — this page isn't in the schema."}],["$","$L6",null,{"href":"/","className":"text-sm text-white/80 underline","children":"Back to the main menu"}]]}],[]],"forbidden":"$undefined","unauthorized":"$undefined"}],["$","$L7",null,{}]]}]}]]}],"p":false,"v":null},"c":"$Q8"},"h":{"r":["$","$1","h",{"children":[null,["$","$L19",null,{"children":"$L1a"}],["$","$L1c",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$16",null,{"name":"Next.Metadata","children":"$L1d"}]}],null]}],["$","meta",null,{"name":"next-size-adjust","content":""}]]}],"p":false,"v":null}},"m":"$undefined","G":["$1e",[["$","link","0",{"rel":"stylesheet","href":"/query-clash/_next/static/chunks/0087vv5tu-3_1.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}],["$","link","1",{"rel":"stylesheet","href":"/query-clash/_next/static/chunks/2wvyzytucvoz8.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}]]],"S":true,"r":"$undefined","s":"$undefined","a":"$undefined","p":"$undefined","d":"$undefined","b":"nbetKwvbgh-i2rZEgbnDF"}
+9:C
+13:{}
+14:"$a:0:1:d:r:props:children:0:props:serverProvidedParams:params"
+1a:[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1, viewport-fit=cover"}],["$","meta","2",{"name":"theme-color","content":"#07050f"}]]
+1f:I[27201,["$2"],"IconMark"]
+17:null
+1d:[["$","title","0",{"children":"Query Clash — SQL battle arena"}],["$","meta","1",{"name":"description","content":"A 1v1 action battle game that teaches SQL from SELECT to recursive CTEs in both Oracle and PostgreSQL. Your queries are your spells."}],["$","link","2",{"rel":"manifest","href":"/query-clash/manifest.webmanifest","crossOrigin":"$undefined"}],["$","meta","3",{"name":"mobile-web-app-capable","content":"yes"}],["$","meta","4",{"name":"apple-mobile-web-app-title","content":"Query Clash"}],["$","meta","5",{"name":"apple-mobile-web-app-status-bar-style","content":"black-translucent"}],["$","link","6",{"rel":"icon","href":"/query-clash/icon.png?icon.34yeac6_qe87q.png","sizes":"64x64","type":"image/png"}],["$","link","7",{"rel":"apple-touch-icon","href":"/query-clash/apple-icon.png?apple-icon.2ke5k6v36r12s.png","sizes":"180x180","type":"image/png"}],["$","$L1f","8",{}]]
