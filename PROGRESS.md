@@ -1195,3 +1195,12 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: lint, typecheck, 1146 tests, build, build:pages. Tests run the reference designs on PGlite (double booking refused, unbalanced and cross-currency transactions refused at COMMIT, updates and deletes refused) and fail each bad design on its own check. Playwright on the static export at 1280x900 and iPhone 14: starters fail, references score 14/14 and 15/15, no console errors, no horizontal overflow; screenshots inspected.
 - Known gaps: the grader checks that the ledger triggers exist with the right timing and events, not what their bodies do. The append-only check does not cover TRUNCATE (the hint does). `point` distance is planar; the hint points to PostGIS or grid cells.
 - Next: L1c (multi-tenant SaaS and analytics events).
+
+## 2026-12-29 - L1c: multi-tenant SaaS and analytics event schema drills
+
+- Hygiene: lock taken; no unmerged work branches (only the Dependabot branch, open PR #1, and `gh-pages`). `add_repo` was not available; the repo was already cloned. Coverage check: the minimums in `tests/coverage.test.ts` hold, so L1 stayed the next box.
+- Schema Forge now has nine drills. `saas`: tenant-scoped keys, per-tenant email, composite foreign keys so no row crosses tenants, forced row-level security on users, projects and tasks. `analytics`: range partitioning by event time, `timestamptz` and `jsonb`, dedupe including the partition key, (source, time) index, hourly rollup.
+- Grader: it now reads partitioning and row-level security from the catalog (`tenantFk`, `rls`, `rangePartitioned`, `hasPartition`, `typed`; `unique` can forbid a too-strict key).
+- Verified: lint, typecheck, 1156 tests, build, build:pages. Tests fail each bad design on its own check, and run the reference designs on PGlite (cross-tenant foreign key refused; RLS hides and refuses the other tenant for a non-superuser table owner; a resent event inserts nothing; one month is pruned; a row with no partition is refused). Playwright on the static export at 1280x900 and iPhone 14: starters 1/12 and 1/11, references 12/12 and 11/11, no console errors, no horizontal overflow; screenshots of both viewports inspected.
+- Known gaps: policy expressions are not evaluated, so a clause such as `... OR true` would pass. Partition bounds are not checked. The grader cannot see the application role (superuser and BYPASSRLS roles skip policies; the hint says so). The Actions result for this run is recorded in the run summary.
+- Next: L1d (social feed).

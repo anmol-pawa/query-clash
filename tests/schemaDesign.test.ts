@@ -267,6 +267,88 @@ describe("ledger", () => {
   });
 });
 
+describe("multi-tenant SaaS", () => {
+  const good = drill("saas").solution;
+  const grade = async (ddl: string) => failed(await gradeSchema(db, ddl, spec("saas")));
+  const PROJECTS_RLS = "projects are isolated by row-level security";
+  const policy = /CREATE POLICY tenant_isolation ON projects\n[^;]*;/;
+  it("rejects a global email key and single-column foreign keys", async () => {
+    expect(await grade(good.replace("UNIQUE (tenant_id, email)", "UNIQUE (tenant_id, email),\n  UNIQUE (email)"))).toEqual([
+      "An email is unique within a tenant, not across the product",
+    ]);
+    const loose = good
+      .replace("PRIMARY KEY (tenant_id, id),\n  FOREIGN", "PRIMARY KEY (tenant_id, id),\n  UNIQUE (id),\n  FOREIGN")
+      .replace("name text NOT NULL,\n  PRIMARY KEY (tenant_id, id)", "name text NOT NULL,\n  PRIMARY KEY (tenant_id, id),\n  UNIQUE (id)")
+      .replace("FOREIGN KEY (tenant_id, project_id) REFERENCES projects (tenant_id, id)", "FOREIGN KEY (project_id) REFERENCES projects (id)");
+    expect(await grade(loose)).toEqual(["A task cannot sit in another tenant's project"]);
+  });
+  it("rejects row-level security that is off, not forced, without a policy or wide open", async () => {
+    for (const bad of [
+      good.replace("ALTER TABLE projects ENABLE ROW LEVEL SECURITY;", ""),
+      good.replace("ALTER TABLE projects FORCE ROW LEVEL SECURITY;", ""),
+      good.replace(policy, ""),
+      good.replace(policy, "CREATE POLICY p ON projects USING (true);"),
+      good.replace(policy, "CREATE POLICY p ON projects USING (tenant_id IS NOT NULL);"),
+      good.replace(policy, "CREATE POLICY p ON projects USING (current_setting('app.tenant_id') <> '');"),
+      `${good}\nCREATE POLICY oops ON projects FOR SELECT USING (true);`,
+    ])
+      expect(await grade(bad)).toEqual([PROJECTS_RLS]);
+  });
+  it("the reference design really isolates tenants, even for the table owner", async () => {
+    await db.exec("BEGIN");
+    try {
+      await db.exec(good);
+      await db.exec(`INSERT INTO tenants VALUES (1,'a'),(2,'b');
+        INSERT INTO users VALUES (1,1,'x@y.z'),(2,2,'x@y.z'); INSERT INTO projects VALUES (1,10,'one'),(2,20,'two')`);
+      await db.exec("SAVEPOINT s");
+      await expect(db.exec("INSERT INTO tasks VALUES (1,1,20,NULL,'cross')")).rejects.toThrow(/foreign key/);
+      await db.exec("ROLLBACK TO SAVEPOINT s");
+      await db.exec("CREATE ROLE saas_app; GRANT CREATE, USAGE ON SCHEMA public TO saas_app; ALTER TABLE projects OWNER TO saas_app");
+      await db.exec("SET LOCAL ROLE saas_app; SET LOCAL app.tenant_id = '1'");
+      const seen = await db.query<{ name: string }>("SELECT name FROM projects");
+      expect(seen.rows.map((r) => r.name)).toEqual(["one"]);
+      await expect(db.exec("INSERT INTO projects VALUES (2,21,'sneaky')")).rejects.toThrow(/row-level security/);
+    } finally {
+      await db.exec("ROLLBACK");
+    }
+  });
+});
+
+describe("analytics events", () => {
+  const good = drill("analytics").solution;
+  const grade = async (ddl: string) => failed(await gradeSchema(db, ddl, spec("analytics")));
+  const unpartitioned = good.replace(" PARTITION BY RANGE (occurred_at)", "").replace(/CREATE TABLE events_2027_01[^;]*;/, "");
+  it("rejects an unpartitioned table, a parent with no partition and a naive timestamp", async () => {
+    expect(await grade(unpartitioned)).toEqual(["events is range-partitioned by event time", "At least one partition exists to receive rows"]);
+    expect(await grade(good.replace(/CREATE TABLE events_2027_01[^;]*;/, ""))).toEqual(["At least one partition exists to receive rows"]);
+    expect(await grade(unpartitioned.replace("occurred_at timestamptz", "occurred_at timestamp"))).toContain("Event time is an instant (timestamptz)");
+  });
+  it("PostgreSQL refuses a unique key on a partitioned table that omits the partition key", async () => {
+    const g = await gradeSchema(db, good.replace("PRIMARY KEY (project_id, event_id, occurred_at)", "PRIMARY KEY (project_id, event_id)"), spec("analytics"));
+    expect(g.error).toMatch(/partition/);
+  });
+  it("the reference design stores a resend once, prunes to one month and refuses rows with no partition", async () => {
+    await db.exec("BEGIN");
+    try {
+      await db.exec(good);
+      await db.exec("CREATE TABLE events_2027_02 PARTITION OF events FOR VALUES FROM ('2027-02-01 00:00+00') TO ('2027-03-01 00:00+00')");
+      const insert = `INSERT INTO events (project_id, event_id, name, occurred_at)
+        VALUES (1, '00000000-0000-0000-0000-000000000001', 'click', '2027-01-05 10:00+00') ON CONFLICT DO NOTHING`;
+      expect((await db.query(insert)).affectedRows).toBe(1);
+      expect((await db.query(insert)).affectedRows).toBe(0);
+      const plan = await db.query<{ "QUERY PLAN": string }>(
+        "EXPLAIN SELECT * FROM events WHERE project_id = 1 AND occurred_at >= '2027-02-02 00:00+00' AND occurred_at < '2027-02-03 00:00+00'",
+      );
+      const text = plan.rows.map((r) => r["QUERY PLAN"]).join("\n");
+      expect(text).toContain("events_2027_02");
+      expect(text).not.toContain("events_2027_01");
+      await expect(db.exec(insert.replace("2027-01-05", "2027-06-05"))).rejects.toThrow(/no partition/);
+    } finally {
+      await db.exec("ROLLBACK");
+    }
+  });
+});
+
 describe("schema drills", () => {
   it("has one drill per spec", () => {
     expect(SCHEMA_DRILLS.map((d) => d.id).sort()).toEqual(SCHEMA_SPECS.map((s) => s.id).sort());

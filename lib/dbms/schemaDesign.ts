@@ -2,7 +2,7 @@
  * Rule-based grader for "design the schema" drills. The player's CREATE TABLE
  * script runs in a throwaway schema on PGlite, the catalog is read back, and a
  * list of structural checks (tables, keys, foreign keys, junction tables,
- * indexes, constraints, triggers) is evaluated against it. Names are matched through alias lists so
+ * indexes, constraints, triggers, partitioning, row-level security) is evaluated against it. Names are matched through alias lists so
  * `follows`, `follow` and `user_follows` all count.
  */
 import type { PGlite } from "@electric-sql/pglite";
@@ -21,6 +21,11 @@ export interface TableInfo {
   triggers: { constraint: boolean; deferred: boolean; insert: boolean; update: boolean; delete: boolean }[];
   exclusions: number;
   checks: number;
+  /** Set for a partitioned parent; an expression in the key is reported as "?". */
+  partition: { strategy: "range" | "list" | "hash"; columns: string[] } | null;
+  /** Direct partitions. */
+  partitions: number;
+  rls: { enabled: boolean; forced: boolean; policies: { permissive: boolean; using: string | null; check: string | null }[] };
 }
 export interface SchemaInfo {
   tables: TableInfo[];
@@ -34,8 +39,20 @@ export type Check =
   | { kind: "fk"; label: string; from: string; to: string }
   /** Composite key over the two foreign keys (PK or unique), so a pair cannot repeat. */
   | { kind: "junction"; label: string; table: string; refs: [string, string] }
-  /** A unique constraint/index whose columns are exactly one of the alias lists. */
-  | { kind: "unique"; label: string; table: string; columns: string[][] }
+  /** A unique constraint/index whose columns are exactly one of the alias lists, and none matching a `not` list. */
+  | { kind: "unique"; label: string; table: string; columns: string[][]; not?: string[][] }
+  /** A foreign key to `to` that carries the tenant column on both sides, so a row cannot cross tenants. */
+  | { kind: "tenantFk"; label: string; from: string; to: string; tenant: string[] }
+  /**
+   * Row-level security is enabled and forced, and every permissive policy expression names the tenant column and
+   * reads something from the session or a lookup. The expressions are not evaluated.
+   */
+  | { kind: "rls"; label: string; table: string; tenant: string[] }
+  /** Partitioned BY RANGE on exactly one of the `columns` aliases. */
+  | { kind: "rangePartitioned"; label: string; table: string; columns: string[] }
+  | { kind: "hasPartition"; label: string; table: string }
+  /** The column (any alias) has exactly this catalog type name. */
+  | { kind: "typed"; label: string; table: string; columns: string[]; type: "timestamp with time zone" | "jsonb" }
   /** An index led by one of `leading` and, if `then` is given, followed by one of those (PK and unique indexes count). */
   | { kind: "index"; label: string; table: string; leading: string[]; then?: string[] }
   /**
@@ -218,8 +235,28 @@ export async function introspect(db: PGlite, ddl: string, spec?: SchemaSpec): Pr
           refColumns: await refCols(c.confrelid, c.confkey),
         });
       }
+      const part = await db.query<{ partstrat: string; attrs: number[] }>(
+        `SELECT partstrat, partattrs::int2[]::int[] AS attrs FROM pg_partitioned_table WHERE partrelid = $1`,
+        [t.oid],
+      );
+      const kids = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM pg_inherits WHERE inhparent = $1`, [t.oid]);
+      const sec = await db.query<{ enabled: boolean; forced: boolean }>(
+        `SELECT relrowsecurity AS enabled, relforcerowsecurity AS forced FROM pg_class WHERE oid = $1`,
+        [t.oid],
+      );
+      const pol = await db.query<{ permissive: boolean; using: string | null; check: string | null }>(
+        `SELECT polpermissive AS permissive, pg_get_expr(polqual, polrelid) AS "using", pg_get_expr(polwithcheck, polrelid) AS "check"
+         FROM pg_policy WHERE polrelid = $1`,
+        [t.oid],
+      );
+      const strategies = { r: "range", l: "list", h: "hash" } as const;
       out.push({
         name: t.relname,
+        partition: part.rows[0]
+          ? { strategy: strategies[part.rows[0].partstrat as keyof typeof strategies], columns: names(part.rows[0].attrs) }
+          : null,
+        partitions: kids.rows[0].n,
+        rls: { ...sec.rows[0], policies: pol.rows },
         columns: cols.rows.map((c) => ({ name: c.attname, notNull: c.attnotnull, type: c.type })),
         pk: pk ? names(pk.conkey) : [],
         uniques: idx.rows.filter((i) => i.indisunique && !i.indisprimary && !i.partial).map((i) => names(i.cols)),
@@ -251,6 +288,24 @@ export async function introspect(db: PGlite, ddl: string, spec?: SchemaSpec): Pr
 
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
+/** Does a policy expression tie the tenant column to something known about the session? */
+function scopesTenant(expr: string, tenant: string[]): boolean {
+  const code = expr.replace(/'(?:[^']|'')*'/g, "''").toLowerCase();
+  const namesColumn = tenant.some((c) => new RegExp(`\\b${norm(c)}\\b`).test(code));
+  return namesColumn && /\b(current_user|session_user|current_role|select)\b|\w+\s*\(/.test(code);
+}
+
+/** Why the table's row-level security does not isolate tenants, or null when it does. */
+function rlsProblem(t: TableInfo, tenant: string[]): string | null {
+  if (!t.rls.enabled) return `${t.name} does not have row-level security enabled.`;
+  if (!t.rls.forced) return `${t.name} needs FORCE ROW LEVEL SECURITY: without it the table owner skips every policy.`;
+  const permissive = t.rls.policies.filter((p) => p.permissive);
+  if (!permissive.length) return `${t.name} has no permissive policy, so no ordinary role can see any row.`;
+  // Permissive policies are OR-ed together: one loose policy opens the table.
+  const loose = permissive.some((p) => [p.using, p.check].some((e) => e !== null && !scopesTenant(e, tenant)));
+  return loose ? `A policy on ${t.name} does not restrict ${tenant[0]} to the session's tenant.` : null;
+}
+
 /** Evaluate every check of `spec` against an introspected schema. */
 export function checkSchema(info: SchemaInfo, spec: SchemaSpec): SchemaGrade {
   const find = (key: string) => findTable(info.tables, spec, key);
@@ -262,8 +317,9 @@ export function checkSchema(info: SchemaInfo, spec: SchemaSpec): SchemaGrade {
         ? pass
         : fail(`No table named ${c.names.join(" / ")}.`);
     }
-    const t = find(c.kind === "fk" ? c.from : c.table);
-    if (!t) return fail(`Table "${c.kind === "fk" ? c.from : c.table}" is missing.`);
+    const own = c.kind === "fk" || c.kind === "tenantFk" ? c.from : c.table;
+    const t = find(own);
+    if (!t) return fail(`Table "${own}" is missing.`);
     switch (c.kind) {
       case "pk":
         return t.pk.length ? pass : fail(`${t.name} has no PRIMARY KEY.`);
@@ -286,9 +342,35 @@ export function checkSchema(info: SchemaInfo, spec: SchemaSpec): SchemaGrade {
       }
       case "unique": {
         const keys = [t.pk, ...t.uniques];
-        return keys.some((k) => c.columns.some((alias) => sameSet(k.map(norm), alias.map(norm))))
+        const has = (lists: string[][]) => keys.some((k) => lists.some((alias) => sameSet(k.map(norm), alias.map(norm))));
+        if (c.not && has(c.not)) return fail(`${t.name} has a UNIQUE key on (${c.not[0].join(", ")}) alone, which is too strict.`);
+        return has(c.columns)
           ? pass
           : fail(`${t.name} needs a UNIQUE constraint on ${c.columns.map((a) => `(${a.join(", ")})`).join(" or ")}.`);
+      }
+      case "tenantFk": {
+        const to = find(c.to);
+        if (!to) return fail(`Table "${c.to}" is missing.`);
+        const tenant = c.tenant.map(norm);
+        return t.fks.some(
+          (f) => f.refTable === to.name && f.columns.some((col, i) => tenant.includes(norm(col)) && tenant.includes(norm(f.refColumns[i]))),
+        )
+          ? pass
+          : fail(`${t.name} needs a foreign key to ${to.name} on (${c.tenant[0]}, ...), so it cannot point into another tenant.`);
+      }
+      case "rls": {
+        const problem = rlsProblem(t, c.tenant);
+        return problem ? fail(problem) : pass;
+      }
+      case "rangePartitioned":
+        return t.partition?.strategy === "range" && t.partition.columns.length === 1 && c.columns.map(norm).includes(norm(t.partition.columns[0]))
+          ? pass
+          : fail(`${t.name} is not partitioned BY RANGE (${c.columns[0]}), so old data can only be removed with a bulk DELETE.`);
+      case "hasPartition":
+        return t.partitions > 0 ? pass : fail(`${t.name} has no partitions, so an INSERT has nowhere to go and fails.`);
+      case "typed": {
+        const col = t.columns.find((x) => c.columns.map(norm).includes(norm(x.name)));
+        return col?.type === c.type ? pass : fail(col ? `${t.name}.${col.name} is ${col.type}; use ${c.type}.` : `${t.name} has no ${c.columns[0]} column.`);
       }
       case "index": {
         const lead = c.leading.map(norm);
@@ -328,8 +410,8 @@ export function checkSchema(info: SchemaInfo, spec: SchemaSpec): SchemaGrade {
           ? pass
           : fail(`${t.name} has no CONSTRAINT TRIGGER ... DEFERRABLE INITIALLY DEFERRED on INSERT.`);
       case "appendOnly": {
-        const own = t.triggers.filter((g) => !g.constraint);
-        return own.some((g) => g.update) && own.some((g) => g.delete) ? pass : fail(`${t.name} has no trigger covering both UPDATE and DELETE.`);
+        const plain = t.triggers.filter((g) => !g.constraint);
+        return plain.some((g) => g.update) && plain.some((g) => g.delete) ? pass : fail(`${t.name} has no trigger covering both UPDATE and DELETE.`);
       }
       case "exclusion":
         return t.exclusions > 0 ? pass : fail(`${t.name} has no EXCLUDE constraint.`);

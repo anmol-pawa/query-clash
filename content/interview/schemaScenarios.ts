@@ -25,6 +25,27 @@ const TXN = ["transaction_id", "txn_id", "transfer_id", "journal_id"];
 const AMOUNT = ["amount", "amount_cents", "amount_minor"];
 const LEDGER_KEY = ["idempotency_key", "request_id", "external_id", "reference"];
 
+const TENANT = ["tenant_id", "org_id", "organization_id", "workspace_id", "account_id"];
+const EMAIL = ["email", "email_address"];
+const PROJECT_FK = ["project_id"];
+const TENANTS = ["tenants", "tenant", "organizations", "organisations", "orgs", "workspaces", "accounts"];
+const MEMBERS = ["users", "user", "members"];
+const PROJECTS = ["projects", "project"];
+const TASKS = ["tasks", "task", "issues", "tickets"];
+
+const SOURCE = ["project_id", "tenant_id", "app_id", "site_id"];
+const EVENT_ID = ["event_id", "id"];
+const EVENT_TIME = ["occurred_at", "event_time", "event_ts", "ts", "created_at", "event_at"];
+const EVENT_NAME = ["name", "event_name", "event_type", "type"];
+const BUCKET = ["bucket", "hour", "day", "bucket_start", "period_start", "event_date", "event_hour"];
+const COUNT = ["events", "event_count", "count", "total", "n", "cnt"];
+const ROLLUPS = ["event_counts_hourly", "event_counts_daily", "event_counts", "hourly_counts", "daily_counts", "event_rollups", "rollups"];
+/** A resent event is refused by (event id, event time), optionally scoped by the sending project. */
+const EVENT_KEYS = EVENT_ID.flatMap((id) =>
+  EVENT_TIME.flatMap((time) => [[id, time], ...SOURCE.map((s) => [s, id, time])]),
+);
+const ROLLUP_KEYS = SOURCE.flatMap((s) => EVENT_NAME.flatMap((n) => BUCKET.map((b) => [s, n, b])));
+
 /** Rule specs for the build-the-tables drills (graded by lib/dbms/schemaDesign.ts). */
 export const SCHEMA_SPECS: SchemaSpec[] = [
   {
@@ -157,6 +178,41 @@ export const SCHEMA_SPECS: SchemaSpec[] = [
       { kind: "index", label: "An index led by the transaction, to read all its lines", table: "entries", leading: TXN },
       { kind: "deferredTrigger", label: "A deferred constraint trigger checks the balance at COMMIT", table: "entries" },
       { kind: "appendOnly", label: "Posted entries cannot be updated or deleted (trigger)", table: "entries" },
+    ],
+  },
+  {
+    id: "saas",
+    tables: { tenants: TENANTS, users: MEMBERS, projects: PROJECTS, tasks: TASKS },
+    checks: [
+      { kind: "table", label: "A tenants table", names: TENANTS },
+      { kind: "fk", label: "projects belong to a tenant", from: "projects", to: "tenants" },
+      { kind: "notNull", label: "Every user row carries a NOT NULL tenant", table: "users", columns: [TENANT] },
+      { kind: "notNull", label: "Every project row carries a NOT NULL tenant", table: "projects", columns: [TENANT] },
+      { kind: "notNull", label: "Every task carries a NOT NULL tenant and project", table: "tasks", columns: [TENANT, PROJECT_FK] },
+      { kind: "unique", label: "An email is unique within a tenant, not across the product", table: "users", columns: TENANT.flatMap((t) => EMAIL.map((e) => [t, e])), not: EMAIL.map((e) => [e]) },
+      { kind: "tenantFk", label: "A task cannot sit in another tenant's project", from: "tasks", to: "projects", tenant: TENANT },
+      { kind: "tenantFk", label: "A task cannot be assigned to another tenant's user", from: "tasks", to: "users", tenant: TENANT },
+      { kind: "index", label: "A project's task list: an index on (tenant, project)", table: "tasks", leading: TENANT, then: PROJECT_FK },
+      { kind: "rls", label: "users are isolated by row-level security", table: "users", tenant: TENANT },
+      { kind: "rls", label: "projects are isolated by row-level security", table: "projects", tenant: TENANT },
+      { kind: "rls", label: "tasks are isolated by row-level security", table: "tasks", tenant: TENANT },
+    ],
+  },
+  {
+    id: "analytics",
+    tables: { events: ["events", "event", "analytics_events", "tracking_events"], rollup: ROLLUPS },
+    checks: [
+      { kind: "table", label: "An events table", names: ["events", "event", "analytics_events", "tracking_events"] },
+      { kind: "notNull", label: "Source, event id, name and time are NOT NULL", table: "events", columns: [SOURCE, EVENT_ID, EVENT_NAME, EVENT_TIME] },
+      { kind: "typed", label: "Event time is an instant (timestamptz)", table: "events", columns: EVENT_TIME, type: "timestamp with time zone" },
+      { kind: "typed", label: "Free-form properties are jsonb", table: "events", columns: ["properties", "props", "payload", "attributes", "data"], type: "jsonb" },
+      { kind: "rangePartitioned", label: "events is range-partitioned by event time", table: "events", columns: EVENT_TIME },
+      { kind: "hasPartition", label: "At least one partition exists to receive rows", table: "events" },
+      { kind: "unique", label: "A resent event is stored once (event id plus the partition key)", table: "events", columns: EVENT_KEYS },
+      { kind: "index", label: "Recent activity: an index on (source, time)", table: "events", leading: SOURCE, then: EVENT_TIME },
+      { kind: "table", label: "A pre-aggregated rollup table for dashboards", names: ROLLUPS },
+      { kind: "unique", label: "One rollup row per (source, event name, time bucket), so it can be upserted", table: "rollup", columns: ROLLUP_KEYS },
+      { kind: "exact", label: "The rollup count is an integer or numeric", table: "rollup", columns: COUNT },
     ],
   },
 ];
@@ -361,5 +417,78 @@ BEGIN
 END $$;
 CREATE TRIGGER entries_append_only BEFORE UPDATE OR DELETE ON entries
   FOR EACH ROW EXECUTE FUNCTION forbid_change();`,
+  },
+  {
+    id: "saas",
+    title: "Multi-tenant SaaS",
+    icon: "🏢",
+    brief: "A project tracker is sold to many companies (tenants) that share one database. Each tenant has users, projects and tasks; a task is in a project and may be assigned to a user. One person's email may be registered at two companies. A forgotten WHERE clause in the application must not leak another tenant's rows, and no row may point at another tenant's data.",
+    hint: "Put a NOT NULL tenant_id on every tenant-owned table and lead keys with it: PRIMARY KEY (tenant_id, id). Foreign keys then carry the tenant too, (tenant_id, project_id) REFERENCES projects (tenant_id, id); this matters because referential integrity checks bypass row-level security. ENABLE and FORCE ROW LEVEL SECURITY, with a policy such as USING (tenant_id = current_setting('app.tenant_id')::bigint), and set it with SET LOCAL in each transaction so a pooled connection cannot keep it. The application must not connect as a superuser or a BYPASSRLS role, which skip policies.",
+    starter: "CREATE TABLE tenants (\n  id bigint PRIMARY KEY,\n  name text NOT NULL\n);\n\n-- add users, projects, tasks and the isolation rules\n",
+    solution: `CREATE TABLE tenants (id bigint PRIMARY KEY, name text NOT NULL);
+CREATE TABLE users (
+  tenant_id bigint NOT NULL REFERENCES tenants(id),
+  id bigint NOT NULL,
+  email text NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE (tenant_id, email)
+);
+CREATE TABLE projects (
+  tenant_id bigint NOT NULL REFERENCES tenants(id),
+  id bigint NOT NULL,
+  name text NOT NULL,
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE TABLE tasks (
+  tenant_id bigint NOT NULL,
+  id bigint NOT NULL,
+  project_id bigint NOT NULL,
+  assignee_id bigint,
+  title text NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, project_id) REFERENCES projects (tenant_id, id),
+  FOREIGN KEY (tenant_id, assignee_id) REFERENCES users (tenant_id, id)
+);
+CREATE INDEX tasks_project_idx ON tasks (tenant_id, project_id, id);
+
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON users
+  USING (tenant_id = current_setting('app.tenant_id')::bigint);
+ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE projects FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON projects
+  USING (tenant_id = current_setting('app.tenant_id')::bigint);
+ALTER TABLE tasks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tasks FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON tasks
+  USING (tenant_id = current_setting('app.tenant_id')::bigint);`,
+  },
+  {
+    id: "analytics",
+    title: "Analytics events",
+    icon: "📈",
+    brief: "Many projects send product events (a client-generated event id, a name, the time it happened and free-form properties). Writes are heavy and clients resend batches. Dashboards show counts per event name per hour, one screen shows a project's latest events, and data older than 13 months is removed every month without a huge DELETE.",
+    hint: "PARTITION BY RANGE (occurred_at) with monthly partitions, so retention detaches and drops a whole partition. A primary key or unique constraint on a partitioned table must include the partition key, so dedupe on (project_id, event_id, occurred_at): a resend has to carry the same time. Index (project_id, occurred_at). Keep hourly counts in a rollup table and upsert only the rows that were really inserted, so a retry is not counted twice.",
+    starter: "CREATE TABLE events (\n  project_id bigint NOT NULL,\n  event_id uuid NOT NULL,\n  -- the rest of the columns\n  PRIMARY KEY (event_id)\n);\n",
+    solution: `CREATE TABLE events (
+  project_id bigint NOT NULL,
+  event_id uuid NOT NULL,
+  name text NOT NULL,
+  occurred_at timestamptz NOT NULL,
+  received_at timestamptz NOT NULL DEFAULT now(),
+  properties jsonb NOT NULL DEFAULT '{}',
+  PRIMARY KEY (project_id, event_id, occurred_at)
+) PARTITION BY RANGE (occurred_at);
+CREATE TABLE events_2027_01 PARTITION OF events
+  FOR VALUES FROM ('2027-01-01 00:00+00') TO ('2027-02-01 00:00+00');
+CREATE INDEX events_project_time_idx ON events (project_id, occurred_at);
+CREATE TABLE event_counts_hourly (
+  project_id bigint NOT NULL,
+  name text NOT NULL,
+  bucket timestamptz NOT NULL,
+  events bigint NOT NULL,
+  PRIMARY KEY (project_id, name, bucket)
+);`,
   },
 ];
