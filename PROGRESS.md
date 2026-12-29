@@ -1204,3 +1204,12 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: lint, typecheck, 1156 tests, build, build:pages. Tests fail each bad design on its own check, and run the reference designs on PGlite (cross-tenant foreign key refused; RLS hides and refuses the other tenant for a non-superuser table owner; a resent event inserts nothing; one month is pruned; a row with no partition is refused). Playwright on the static export at 1280x900 and iPhone 14: starters 1/12 and 1/11, references 12/12 and 11/11, no console errors, no horizontal overflow; screenshots of both viewports inspected.
 - Known gaps: policy expressions are not evaluated, so a clause such as `... OR true` would pass. Partition bounds are not checked. The grader cannot see the application role (superuser and BYPASSRLS roles skip policies; the hint says so). The Actions result for this run is recorded in the run summary.
 - Next: L1d (social feed).
+
+## 2026-12-30 - L1d: social feed schema drill, L1 complete
+
+- Hygiene: lock taken; no unmerged work branches (only the Dependabot branch, open PR #1, and `gh-pages`). `add_repo` was not available; the repo was already cloned.
+- Schema Forge now has ten drills. `social_feed`: follow graph without self-follows, push/pull mark for large accounts, a precomputed feed keyed (reader, post) and paged by (reader, post time), one like per user, stored like count.
+- Grader: `rejects` probes on uuid columns use distinct uuid values (a number cast to uuid was a SQL error that failed the whole grade).
+- Verified: lint, typecheck, 1170 tests, build, build:pages. Tests fail each bad design on its own check, and run the reference design on PGlite (a repeated fan-out adds nothing, keyset pages in post-time order, self-follow refused). Playwright on the static export at 1280x900 and iPhone 14: starter 0/14, reference 14/14, no console errors, no horizontal overflow; screenshots inspected.
+- Known gaps: the grader cannot see the fan-out job, the read-time merge for large accounts, or whether like_count is kept in step.
+- Next: L2 (data-layer case studies).

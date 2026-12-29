@@ -110,6 +110,10 @@ const findTable = <T extends { name: string }>(tables: T[], spec: SchemaSpec, ke
   return tables.find((t) => names.includes(norm(t.name)));
 };
 
+/** A probe value as text for `type`: a uuid column gets a distinct uuid per number. */
+const literal = (n: number, type: string) =>
+  type === "uuid" ? `00000000-0000-0000-0000-${String(Number(n)).padStart(12, "0")}` : String(Number(n));
+
 /** True when the table's CHECK constraints over the named columns refuse `bad` and accept `good`. */
 async function probeChecks(db: PGlite, oid: number, check: Extract<Check, { kind: "rejects" }>): Promise<boolean> {
   const attrs = await db.query<{ attnum: number; attname: string; type: string }>(
@@ -127,7 +131,7 @@ async function probeChecks(db: PGlite, oid: number, check: Extract<Check, { kind
   // Only constraints that depend on nothing but the probed columns can be evaluated.
   const usable = cons.rows.filter((c) => (c.conkey ?? []).length > 0 && c.conkey!.every((n) => found.some((f) => f.attnum === n)));
   const refuses = async (values: number[]) => {
-    const row = found.map((f, i) => `'${Number(values[i])}'::${f.type} AS ${ident(f.attname)}`).join(", ");
+    const row = found.map((f, i) => `'${literal(values[i], f.type)}'::${f.type} AS ${ident(f.attname)}`).join(", ");
     for (const c of usable) {
       // A CHECK is violated only when it is FALSE; NULL (unknown) lets the row in.
       const r = await db.query<{ ok: boolean | null }>(`SELECT (${c.expr}) AS ok FROM (SELECT ${row}) AS probe`);
