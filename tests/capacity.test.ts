@@ -1,0 +1,120 @@
+import { PGlite } from "@electric-sql/pglite";
+import { beforeAll, describe, expect, it } from "vitest";
+import { CASE_STUDIES } from "@/content/cases/caseStudies";
+import { gradeCase, parseEstimate } from "@/lib/cases";
+import { Column, closeTo, dataBytes, indexBytes, rowsPerPage, tableBytes } from "@/lib/dbms/capacity";
+
+let db: PGlite;
+beforeAll(async () => {
+  db = await PGlite.create();
+});
+
+const N = 50_000;
+const size = async (rel: string) =>
+  (await db.query<{ n: number }>(`SELECT pg_relation_size('${rel}')::float8 AS n`)).rows[0].n;
+
+describe("capacity solver against real PostgreSQL relation sizes", () => {
+  const links: Column[] = [
+    { name: "code", type: "text", bytes: 7 },
+    { name: "url", type: "text", bytes: 100 },
+    { name: "created_at", type: "timestamptz" },
+  ];
+  const messages: Column[] = [
+    { name: "conversation_id", type: "bigint" },
+    { name: "message_id", type: "bigint" },
+    { name: "sender_id", type: "bigint" },
+    { name: "client_msg_id", type: "uuid" },
+    { name: "sent_at", type: "timestamptz" },
+    { name: "body", type: "text", bytes: 100 },
+  ];
+
+  it("lays out columns with alignment", () => {
+    expect(dataBytes(links)).toBe(120);
+    expect(rowsPerPage(links)).toBe(55);
+    expect(dataBytes(messages)).toBe(149);
+    expect(rowsPerPage(messages)).toBe(45);
+    expect(dataBytes([{ name: "a", type: "int" }, { name: "b", type: "text", bytes: 200 }])).toBe(208);
+  });
+
+  it("predicts the link table and its index when keys only grow", async () => {
+    await db.exec(`CREATE TABLE links (code text NOT NULL, url text NOT NULL, created_at timestamptz NOT NULL);
+      INSERT INTO links SELECT lpad(g::text, 7, '0'), repeat('u', 100), now() FROM generate_series(1, ${N}) g;
+      CREATE UNIQUE INDEX links_code ON links (code);`);
+    expect(await size("links")).toBe(tableBytes(N, links));
+    expect(closeTo(await size("links_code"), indexBytes(N, [links[0]], 0.9), 0.05)).toBe(true);
+  });
+
+  it("predicts random-order inserts at about 70% full", async () => {
+    await db.exec(`CREATE TABLE rnd (code text NOT NULL); CREATE UNIQUE INDEX rnd_code ON rnd (code);
+      INSERT INTO rnd SELECT lpad(g::text, 7, '0') FROM generate_series(1, ${N}) g ORDER BY md5(g::text);`);
+    // Real fill after random inserts swings with the row count (about 65% to 80%), hence the wider band.
+    expect(closeTo(await size("rnd_code"), indexBytes(N, [links[0]], 0.7), 0.15)).toBe(true);
+  });
+
+  it("predicts the message table and its composite indexes", async () => {
+    await db.exec(`CREATE TABLE m (conversation_id bigint, message_id bigint, sender_id bigint, client_msg_id uuid, sent_at timestamptz, body text);
+      INSERT INTO m SELECT g / 100, g, 1, md5(g::text)::uuid, now(), repeat('b', 100) FROM generate_series(1, ${N}) g;
+      CREATE UNIQUE INDEX m_pk ON m (conversation_id, message_id);
+      CREATE UNIQUE INDEX m_dedupe ON m (conversation_id, client_msg_id);`);
+    expect(await size("m")).toBe(tableBytes(N, messages));
+    expect(closeTo(await size("m_pk"), indexBytes(N, [messages[0], messages[1]], 0.9), 0.05)).toBe(true);
+    expect(closeTo(await size("m_dedupe"), indexBytes(N, [messages[0], messages[3]], 0.9), 0.05)).toBe(true);
+  });
+});
+
+describe("case studies", () => {
+  const study = (id: string) => CASE_STUDIES.find((c) => c.id === id)!;
+  const expected = (id: string, e: string) => study(id).estimates.find((x) => x.id === e)!.expected;
+
+  it("computes the hand-worked numbers", () => {
+    expect(expected("shortener", "writes")).toBeCloseTo(115.74, 1);
+    expect(expected("shortener", "reads")).toBeCloseTo(34_722, 0);
+    expect(expected("shortener", "rows")).toBeCloseTo(18.25, 5);
+    expect(closeTo(expected("shortener", "size"), 3.2, 0.05)).toBe(true);
+    expect(expected("chat", "writes")).toBeCloseTo(23_148, 0);
+    expect(expected("chat", "reads")).toBeCloseTo(173_611, 0);
+    expect(expected("chat", "rows")).toBe(730);
+    expect(closeTo(expected("chat", "size"), 200, 0.05)).toBe(true);
+    expect(closeTo(expected("chat", "nodes"), 101, 0.05)).toBe(true);
+  });
+
+  it("has four decisions per case, one best choice each, not always in the same place", () => {
+    const places = new Set<number>();
+    for (const c of CASE_STUDIES) {
+      expect(c.decisions.map((d) => d.id)).toEqual(["partition", "indexes", "read", "write"]);
+      for (const d of c.decisions) {
+        expect(d.choices.filter((x) => x.correct)).toHaveLength(1);
+        for (const x of d.choices) expect(x.why.length).toBeGreaterThan(40);
+        places.add(d.choices.findIndex((x) => x.correct));
+      }
+    }
+    expect(places.size).toBe(3);
+  });
+
+  it.each(CASE_STUDIES.map((c) => c.id))("%s: full marks for the best design and rounded numbers, none for blanks", (id) => {
+    const c = study(id);
+    const picks = Object.fromEntries(c.decisions.map((d) => [d.id, d.choices.findIndex((x) => x.correct)]));
+    const numbers = Object.fromEntries(c.estimates.map((e) => [e.id, String(Number(e.expected.toPrecision(2)))]));
+    const g = gradeCase(c, { picks, numbers });
+    expect(g.score).toBe(g.total);
+    expect(gradeCase(c, { picks: {}, numbers: {} }).score).toBe(0);
+  });
+
+  it("fails the usual sizing slips", () => {
+    const c = study("chat");
+    const g = gradeCase(c, {
+      picks: {},
+      // average instead of peak; the table without its indexes
+      numbers: { reads: "57,870", size: "133" },
+    });
+    expect(g.estimates).toMatchObject({ reads: false, size: false });
+  });
+
+  it("parses typed numbers", () => {
+    expect(parseEstimate("34,700")).toBe(34700);
+    expect(parseEstimate(" 3.2 ")).toBe(3.2);
+    expect(parseEstimate("3e4")).toBeNaN();
+    expect(parseEstimate("-5")).toBeNaN();
+    expect(parseEstimate(undefined)).toBeNaN();
+  });
+});

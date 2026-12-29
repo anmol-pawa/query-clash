@@ -377,6 +377,11 @@ export default function InterviewPage() {
                   🛠 Schema forge
                 </LinkButton>
               )}
+              {sel === "distributed" && (
+                <LinkButton href="/interview/cases" variant="ghost" size="md" className="mt-3 w-full">
+                  📐 Case files
+                </LinkButton>
+              )}
               {sel === "storage" && (
                 <LinkButton href="/interview/btree" variant="ghost" size="md" className="mt-3 w-full">
                   🌲 B+ tree lab

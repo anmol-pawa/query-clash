@@ -1213,3 +1213,12 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: lint, typecheck, 1170 tests, build, build:pages. Tests fail each bad design on its own check, and run the reference design on PGlite (a repeated fan-out adds nothing, keyset pages in post-time order, self-follow refused). Playwright on the static export at 1280x900 and iPhone 14: starter 0/14, reference 14/14, no console errors, no horizontal overflow; screenshots inspected.
 - Known gaps: the grader cannot see the fan-out job, the read-time merge for large accounts, or whether like_count is kept in step.
 - Next: L2 (data-layer case studies).
+
+## 2026-12-30 - L2a: capacity solver and first two case files
+
+- Split L2 into L2a-L2d. Taken in the same run as L1d, as a separate commit.
+- Added `/interview/cases` ("Case Files", linked from the Distributed & NoSQL topic): link shortener and chat history. Each asks for partition key, index set, read path and write path (trade-offs shown for every option) and capacity estimates, accepted within 20%.
+- `lib/dbms/capacity.ts` sizes heap and B-tree pages from column layout. Against PGlite: table sizes match exactly, indexes built over loaded data within 5%, random-order inserts within 15% of the 70%-full assumption (real fill swings with row count).
+- Verified: lint, typecheck, 1180 tests, build, build:pages. Playwright on the static export at 1280x900 and iPhone 14: both cases answered, no console errors, no horizontal overflow; chat screenshots of both viewports inspected.
+- Known gaps: answers are not saved (L2d). Sizes leave out WAL, dead tuples, TOAST and replicas, and each case says one copy.
+- Next: L2b.
