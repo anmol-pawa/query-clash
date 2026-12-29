@@ -249,6 +249,10 @@ Each chapter is three or four boxes: (a) 5-6 missions with hidden edge-case data
   - [x] L1c. (done: `saas` (12 checks) and `analytics` (11 checks) drills; new checks `tenantFk`, `rls`, `rangePartitioned`, `hasPartition`, `typed`, and `unique.not`.) Multi-tenant SaaS and analytics events.
   - [x] L1d. (done: `social_feed` drill (14 checks): hybrid fan-out feed, keyset page index, one like per user, stored like count; `rejects` probes now work on uuid columns.) Social feed.
 - [ ] L2. Data-layer case studies ("design the data layer for X"): 8 scenarios asking for partition key, index set, read and write path, and capacity numbers computed by solver code (rows, bytes, QPS, index size), with trade-offs stated both ways.
+  - [x] L2a. (done: `lib/dbms/capacity.ts` page and B-tree sizing checked against PGlite, `content/cases/caseStudies.ts` with link shortener and chat history, `lib/cases.ts`, `/interview/cases`, `tests/capacity.test.ts`.) Capacity solver, playable page and the first two cases.
+  - [ ] L2b. Two more cases: news feed and ride-hailing driver locations.
+  - [ ] L2c. Two more cases: payments ledger and product analytics events.
+  - [ ] L2d. Two more cases: flash-sale inventory and leaderboard; remember a solved case in the save (migrate, never wipe).
 - [ ] L3. Query-performance lab: "make it fast" missions over generated datasets, graded by plan shape and rows examined (builds on J3a).
 - [ ] L4. Communication layer in the Loop: before the SQL round the player chooses the approach, states complexity and edge cases (structured prompts), scored on the four loop dimensions (problem solving, coding, verification, communication) like real rubrics.
 - [ ] L5. Readiness report: per loop type (backend SDE, data engineer, DBA) a readiness % from Leitner boxes, loop scorecards and topic coverage, a ranked weak-area plan linking to missions and lessons.
