@@ -349,6 +349,71 @@ describe("analytics events", () => {
   });
 });
 
+describe("social feed", () => {
+  const good = drill("social_feed").solution;
+  const grade = async (ddl: string) => failed(await gradeSchema(db, ddl, spec("social_feed")));
+  const without = (piece: string, to = "") => {
+    expect(good).toContain(piece);
+    return good.replace(piece, to);
+  };
+
+  it.each([
+    [",\n  CHECK (follower_id <> followee_id)", "", "Nobody can follow themselves"],
+    ["CREATE INDEX follows_followee_idx ON follows (followee_id, follower_id);", "", "Fan-out: find an author's followers by an index led by the followee"],
+    [",\n  follower_count bigint NOT NULL DEFAULT 0", "", "Every user is marked for push or pull (follower count or a flag)"],
+    ["ON posts (author_id, created_at)", "ON posts (author_id)", "An author's posts by time: the profile page and the pull side of the feed"],
+    ["post_id uuid NOT NULL REFERENCES posts(id),\n  created_at", "post_id uuid NOT NULL,\n  created_at", "feed rows point at real posts"],
+    ["created_at timestamptz NOT NULL,\n  PRIMARY KEY (user_id, post_id)", "created_at timestamptz NOT NULL", "Re-running a fan-out cannot show a post twice"],
+    ["CREATE INDEX feed_items_page_idx ON feed_items (user_id, created_at, post_id);", "", "Reading a feed page: an index on (reader, post time)"],
+    ["CREATE INDEX likes_post_idx ON likes (post_id);", "", "Who liked this post: an index led by the post"],
+    ["like_count bigint", "like_count real", "The like count is an integer or numeric"],
+  ])("fails a design without %s", async (piece, to, label) => {
+    expect(await grade(without(piece, to))).toEqual([label]);
+  });
+
+  it("fails a likes table that lets one user like a post twice", async () => {
+    const bad = without("post_id uuid NOT NULL REFERENCES posts(id),\n  PRIMARY KEY (user_id, post_id)\n);\nCREATE INDEX likes", "post_id uuid NOT NULL REFERENCES posts(id)\n);\nCREATE INDEX likes");
+    expect(await grade(bad)).toEqual(["A user likes a post at most once"]);
+  });
+
+  it("probes the self-follow rule on uuid user ids too", async () => {
+    const uuids = good.replace(/\b(id|follower_id|followee_id|author_id|user_id) bigint/g, "$1 uuid");
+    expect(await grade(uuids)).toEqual([]);
+  });
+
+  it("serves a retried fan-out once and pages the feed by keyset", async () => {
+    await db.exec("BEGIN; CREATE SCHEMA feed_t; SET LOCAL search_path TO feed_t");
+    try {
+      await db.exec(good);
+      await db.exec(`
+        INSERT INTO users (id, handle) VALUES (1, 'reader'), (2, 'author');
+        INSERT INTO follows VALUES (1, 2);
+        INSERT INTO posts (id, author_id, body, created_at)
+          SELECT ('00000000-0000-0000-0000-' || lpad((10 - n)::text, 12, '0'))::uuid, 2, 'p' || n,
+                 timestamptz '2027-01-01 00:00+00' + n * interval '1 minute'
+          FROM generate_series(1, 5) AS n;`);
+      const fanOut = `INSERT INTO feed_items
+        SELECT f.follower_id, p.id, p.created_at FROM posts p JOIN follows f ON f.followee_id = p.author_id
+        ON CONFLICT DO NOTHING`;
+      await db.exec(fanOut);
+      await db.exec(fanOut);
+      const page = (after: string) =>
+        db.query<{ body: string; created_at: Date; post_id: string }>(
+          `SELECT p.body, i.created_at, i.post_id FROM feed_items i JOIN posts p ON p.id = i.post_id
+           WHERE i.user_id = 1 ${after} ORDER BY i.created_at DESC, i.post_id DESC LIMIT 2`,
+        );
+      const first = (await page("")).rows;
+      expect(first.map((r) => r.body)).toEqual(["p5", "p4"]);
+      const last = first[1];
+      const next = await page(`AND (i.created_at, i.post_id) < ('${last.created_at.toISOString()}', '${last.post_id}')`);
+      expect(next.rows.map((r) => r.body)).toEqual(["p3", "p2"]);
+      await expect(db.exec("INSERT INTO follows VALUES (1, 1)")).rejects.toThrow(/check/);
+    } finally {
+      await db.exec("ROLLBACK");
+    }
+  });
+});
+
 describe("schema drills", () => {
   it("has one drill per spec", () => {
     expect(SCHEMA_DRILLS.map((d) => d.id).sort()).toEqual(SCHEMA_SPECS.map((s) => s.id).sort());

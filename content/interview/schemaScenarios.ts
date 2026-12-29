@@ -46,6 +46,20 @@ const EVENT_KEYS = EVENT_ID.flatMap((id) =>
 );
 const ROLLUP_KEYS = SOURCE.flatMap((s) => EVENT_NAME.flatMap((n) => BUCKET.map((b) => [s, n, b])));
 
+const FEED_OWNER = ["user_id", "owner_id", "viewer_id", "follower_id", "reader_id", "recipient_id"];
+const AUTHOR = ["author_id", "user_id"];
+const POST = ["post_id"];
+const POST_TIME = ["created_at", "posted_at", "post_created_at", "published_at", "post_time"];
+const FOLLOWER = ["follower_id"];
+const FOLLOWEE = ["followee_id", "following_id", "followed_id", "author_id", "target_id"];
+const PULL_MARK = ["follower_count", "followers_count", "is_celebrity", "is_high_fanout", "fanout_on_read", "pull_based"];
+const LIKE_COUNT = ["like_count", "likes_count", "num_likes", "likes"];
+const USERS = ["users", "user", "accounts"];
+const FOLLOWS = ["follows", "follow", "followers", "user_follows"];
+const POSTS = ["posts", "post"];
+const FEED = ["feed_items", "feed_entries", "feed", "feeds", "user_feed", "timeline", "timelines", "timeline_entries", "home_timeline"];
+const LIKES = ["likes", "post_likes", "reactions"];
+
 /** Rule specs for the build-the-tables drills (graded by lib/dbms/schemaDesign.ts). */
 export const SCHEMA_SPECS: SchemaSpec[] = [
   {
@@ -213,6 +227,26 @@ export const SCHEMA_SPECS: SchemaSpec[] = [
       { kind: "table", label: "A pre-aggregated rollup table for dashboards", names: ROLLUPS },
       { kind: "unique", label: "One rollup row per (source, event name, time bucket), so it can be upserted", table: "rollup", columns: ROLLUP_KEYS },
       { kind: "exact", label: "The rollup count is an integer or numeric", table: "rollup", columns: COUNT },
+    ],
+  },
+  {
+    id: "social_feed",
+    tables: { users: USERS, follows: FOLLOWS, posts: POSTS, feed: FEED, likes: LIKES },
+    checks: [
+      { kind: "junction", label: "follows is keyed by (follower, followee), so a pair cannot repeat", table: "follows", refs: ["users", "users"] },
+      { kind: "rejects", label: "Nobody can follow themselves", table: "follows", columns: [FOLLOWER, FOLLOWEE], bad: [[1, 1]], good: [1, 2] },
+      { kind: "index", label: "Fan-out: find an author's followers by an index led by the followee", table: "follows", leading: FOLLOWEE },
+      { kind: "notNull", label: "Every user is marked for push or pull (follower count or a flag)", table: "users", columns: [PULL_MARK] },
+      { kind: "fk", label: "posts references users", from: "posts", to: "users" },
+      { kind: "index", label: "An author's posts by time: the profile page and the pull side of the feed", table: "posts", leading: AUTHOR, then: POST_TIME },
+      { kind: "table", label: "A precomputed feed table (one row per reader and post)", names: FEED },
+      { kind: "fk", label: "feed rows point at real posts", from: "feed", to: "posts" },
+      { kind: "unique", label: "Re-running a fan-out cannot show a post twice", table: "feed", columns: FEED_OWNER.flatMap((u) => POST.map((p) => [u, p])) },
+      { kind: "index", label: "Reading a feed page: an index on (reader, post time)", table: "feed", leading: FEED_OWNER, then: POST_TIME },
+      { kind: "junction", label: "A user likes a post at most once", table: "likes", refs: ["users", "posts"] },
+      { kind: "index", label: "Who liked this post: an index led by the post", table: "likes", leading: POST },
+      { kind: "notNull", label: "The like count is stored on the post, so a feed page does not count rows", table: "posts", columns: [LIKE_COUNT] },
+      { kind: "exact", label: "The like count is an integer or numeric", table: "posts", columns: LIKE_COUNT },
     ],
   },
 ];
@@ -490,5 +524,46 @@ CREATE TABLE event_counts_hourly (
   events bigint NOT NULL,
   PRIMARY KEY (project_id, name, bucket)
 );`,
+  },
+  {
+    id: "social_feed",
+    title: "Social feed",
+    icon: "📰",
+    brief: "Design the data behind a home feed. Users follow each other (never themselves), publish posts and like them. Opening the app must show the newest posts from followed accounts in one cheap indexed read, one page at a time. Most accounts have few followers, but some have millions, and copying each of their posts into every follower's feed is too slow. Each card shows its like count. Post ids are random, so they say nothing about time, and background jobs may be retried.",
+    hint: "Fan out on write for ordinary authors: insert one feed row per follower, keyed (user_id, post_id) so a retried job can use ON CONFLICT DO NOTHING. Copy the post's time into the feed row and index (user_id, created_at, post_id), then page by keyset: WHERE user_id = $1 AND (created_at, post_id) < ($2, $3) ORDER BY created_at DESC, post_id DESC LIMIT 20. For huge accounts, skip the fan-out (mark them by follower_count) and merge their posts in at read time from an (author_id, created_at) index. Bump like_count in the same transaction as the like, only when a row was really inserted; a viral post makes that row a hot spot, which sharded counters relieve.",
+    starter: "CREATE TABLE users (\n  id bigint PRIMARY KEY,\n  handle text NOT NULL UNIQUE\n);\n\n-- add follows, posts, the feed and likes\n",
+    solution: `CREATE TABLE users (
+  id bigint PRIMARY KEY,
+  handle text NOT NULL UNIQUE,
+  follower_count bigint NOT NULL DEFAULT 0
+);
+CREATE TABLE follows (
+  follower_id bigint NOT NULL REFERENCES users(id),
+  followee_id bigint NOT NULL REFERENCES users(id),
+  PRIMARY KEY (follower_id, followee_id),
+  CHECK (follower_id <> followee_id)
+);
+CREATE INDEX follows_followee_idx ON follows (followee_id, follower_id);
+CREATE TABLE posts (
+  id uuid PRIMARY KEY,
+  author_id bigint NOT NULL REFERENCES users(id),
+  body text NOT NULL,
+  like_count bigint NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX posts_author_time_idx ON posts (author_id, created_at);
+CREATE TABLE feed_items (
+  user_id bigint NOT NULL REFERENCES users(id),
+  post_id uuid NOT NULL REFERENCES posts(id),
+  created_at timestamptz NOT NULL,
+  PRIMARY KEY (user_id, post_id)
+);
+CREATE INDEX feed_items_page_idx ON feed_items (user_id, created_at, post_id);
+CREATE TABLE likes (
+  user_id bigint NOT NULL REFERENCES users(id),
+  post_id uuid NOT NULL REFERENCES posts(id),
+  PRIMARY KEY (user_id, post_id)
+);
+CREATE INDEX likes_post_idx ON likes (post_id);`,
   },
 ];
