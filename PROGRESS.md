@@ -1231,3 +1231,12 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: lint, typecheck, 1184 tests, build, build:pages. Playwright on the static export at 1280x900 and iPhone 14: both new cases answered, no console errors, no horizontal overflow; screenshots inspected.
 - Known gaps: answers are not saved (L2d). Sizes leave out WAL, dead tuples, replicas and (where stated) indexes.
 - Next: L2c.
+
+## 2026-12-31 - L2c: payments ledger and analytics event case files
+
+- Taken in the same run as L2b, as a separate commit.
+- Case Files now has six cases. `ledger`: account partitioning and its cross-node cost, idempotency key, transactional balance row, conditional debit, sizing of entries and two indexes. `events`: daily partitions spread by source, one unique index for dedupe and drill-down, hourly rollup, queued idempotent batches, raw growth and rollup size.
+- PGlite test: both new row layouts (including a 200-byte jsonb) match relation sizes exactly.
+- Verified: lint, typecheck, 1187 tests, build, build:pages. Playwright on the static export at 1280x900 and iPhone 14: both new cases answered, no console errors, no horizontal overflow; screenshots inspected.
+- Known gaps: answers are not saved (L2d). Sizes leave out WAL, dead tuples, replicas, compression and (where stated) indexes.
+- Next: L2d.

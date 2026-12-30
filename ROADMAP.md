@@ -251,7 +251,7 @@ Each chapter is three or four boxes: (a) 5-6 missions with hidden edge-case data
 - [ ] L2. Data-layer case studies ("design the data layer for X"): 8 scenarios asking for partition key, index set, read and write path, and capacity numbers computed by solver code (rows, bytes, QPS, index size), with trade-offs stated both ways.
   - [x] L2a. (done: `lib/dbms/capacity.ts` page and B-tree sizing checked against PGlite, `content/cases/caseStudies.ts` with link shortener and chat history, `lib/cases.ts`, `/interview/cases`, `tests/capacity.test.ts`.) Capacity solver, playable page and the first two cases.
   - [x] L2b. (done: `feed` and `drivers` cases; `lib/dbms/capacity.ts` gains `float8` and a table fillfactor; the HOT-update claim is tested on PGlite.) Two more cases: news feed and ride-hailing driver locations.
-  - [ ] L2c. Two more cases: payments ledger and product analytics events.
+  - [x] L2c. (done: `ledger` and `events` cases; row layouts, including jsonb, matched against PGlite.) Two more cases: payments ledger and product analytics events.
   - [ ] L2d. Two more cases: flash-sale inventory and leaderboard; remember a solved case in the save (migrate, never wipe).
 - [ ] L3. Query-performance lab: "make it fast" missions over generated datasets, graded by plan shape and rows examined (builds on J3a).
 - [ ] L4. Communication layer in the Loop: before the SQL round the player chooses the approach, states complexity and edge cases (structured prompts), scored on the four loop dimensions (problem solving, coding, verification, communication) like real rubrics.
