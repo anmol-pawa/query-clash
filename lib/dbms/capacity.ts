@@ -14,7 +14,7 @@ const TUPLE_HEADER = 24;
 const INDEX_TUPLE_HEADER = 8;
 
 export type Column =
-  | { name: string; type: "bigint" | "int" | "timestamptz" | "uuid" }
+  | { name: string; type: "bigint" | "int" | "float8" | "timestamptz" | "uuid" }
   /** `bytes` is the average stored length, without the length header. */
   | { name: string; type: "text"; bytes: number };
 
@@ -26,6 +26,7 @@ export function dataBytes(columns: Column[]): number {
     switch (c.type) {
       case "bigint":
       case "timestamptz":
+      case "float8":
         return align(at, 8) + 8;
       case "int":
         return align(at, 4) + 4;
@@ -38,12 +39,14 @@ export function dataBytes(columns: Column[]): number {
   }, 0);
 }
 
-export function rowsPerPage(columns: Column[]): number {
+/** `fill` is the table's fillfactor as a fraction: the rest of each page stays free for row versions from updates. */
+export function rowsPerPage(columns: Column[], fill = 1): number {
   const item = align(TUPLE_HEADER + dataBytes(columns), 8) + LINE_POINTER;
-  return Math.floor((PAGE - PAGE_HEADER) / item);
+  const reserved = Math.floor((PAGE * Math.round((1 - fill) * 100)) / 100);
+  return Math.floor((PAGE - PAGE_HEADER - reserved) / item);
 }
 
-export const tableBytes = (rows: number, columns: Column[]) => Math.ceil(rows / rowsPerPage(columns)) * PAGE;
+export const tableBytes = (rows: number, columns: Column[], fill = 1) => Math.ceil(rows / rowsPerPage(columns, fill)) * PAGE;
 
 /**
  * B-tree size. `fill` is how full the leaf pages are: about 0.9 when keys only

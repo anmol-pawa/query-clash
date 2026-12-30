@@ -60,6 +60,49 @@ describe("capacity solver against real PostgreSQL relation sizes", () => {
     expect(closeTo(await size("m_pk"), indexBytes(N, [messages[0], messages[1]], 0.9), 0.05)).toBe(true);
     expect(closeTo(await size("m_dedupe"), indexBytes(N, [messages[0], messages[3]], 0.9), 0.05)).toBe(true);
   });
+
+  const positions: Column[] = [
+    { name: "driver_id", type: "bigint" },
+    { name: "cell", type: "bigint" },
+    { name: "lat", type: "float8" },
+    { name: "lon", type: "float8" },
+    { name: "updated_at", type: "timestamptz" },
+  ];
+
+  it("predicts a double precision table with a lowered fillfactor, and a two-bigint feed table", async () => {
+    await db.exec(`CREATE TABLE pos (driver_id bigint PRIMARY KEY, cell bigint, lat float8, lon float8, updated_at timestamptz) WITH (fillfactor = 70);
+      INSERT INTO pos SELECT g, g / 50, 12.9, 77.5, now() FROM generate_series(1, ${N}) g;
+      CREATE INDEX pos_cell ON pos (cell);
+      CREATE TABLE feed_items (reader_id bigint, post_id bigint);
+      INSERT INTO feed_items SELECT g % 100, g FROM generate_series(1, ${N}) g;`);
+    expect(rowsPerPage(positions, 0.7)).toBe(83);
+    expect(await size("pos")).toBe(tableBytes(N, positions, 0.7));
+    expect(await size("feed_items")).toBe(tableBytes(N, [positions[0], positions[1]]));
+  });
+
+  /**
+   * HOT and all updates made by one statement, then rolled back. The counters
+   * can still hold earlier, unflushed work of this session, so take the difference.
+   */
+  const hotUpdates = async (sql: string, setup = "") => {
+    const read = async () =>
+      (await db.query<{ hot: number; all: number }>(
+        "SELECT pg_stat_get_xact_tuples_hot_updated('pos'::regclass)::int AS hot, pg_stat_get_xact_tuples_updated('pos'::regclass)::int AS all",
+      )).rows[0];
+    await db.exec(`BEGIN; ${setup}`);
+    const before = await read();
+    await db.exec(sql);
+    const after = await read();
+    await db.exec("ROLLBACK");
+    return { hot: after.hot - before.hot, all: after.all - before.all };
+  };
+
+  it("backs the driver case: updates are HOT only while no indexed value changes", async () => {
+    const move = "UPDATE pos SET lat = lat + 0.001, updated_at = now() WHERE driver_id % 10 = 0";
+    expect(await hotUpdates(move)).toEqual({ hot: N / 10, all: N / 10 });
+    expect(await hotUpdates("UPDATE pos SET cell = cell + 1 WHERE driver_id % 10 = 0")).toEqual({ hot: 0, all: N / 10 });
+    expect(await hotUpdates(move, "CREATE INDEX pos_point ON pos USING gist (point(lon, lat));")).toEqual({ hot: 0, all: N / 10 });
+  });
 });
 
 describe("case studies", () => {
@@ -76,6 +119,15 @@ describe("case studies", () => {
     expect(expected("chat", "rows")).toBe(730);
     expect(closeTo(expected("chat", "size"), 200, 0.05)).toBe(true);
     expect(closeTo(expected("chat", "nodes"), 101, 0.05)).toBe(true);
+    expect(expected("feed", "writes")).toBeCloseTo(578.7, 0);
+    expect(expected("feed", "fanout")).toBeCloseTo(115_741, 0);
+    expect(expected("feed", "reads")).toBeCloseTo(34_722, 0);
+    expect(expected("feed", "rows")).toBe(50);
+    expect(closeTo(expected("feed", "size"), 4.23, 0.02)).toBe(true);
+    expect(expected("drivers", "writes")).toBe(250_000);
+    expect(closeTo(expected("drivers", "live"), 98.7, 0.02)).toBe(true);
+    expect(expected("drivers", "daily")).toBeCloseTo(8.64, 5);
+    expect(closeTo(expected("drivers", "size"), 3.64, 0.02)).toBe(true);
   });
 
   it("has four decisions per case, one best choice each, not always in the same place", () => {
