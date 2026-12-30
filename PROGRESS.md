@@ -1222,3 +1222,12 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: lint, typecheck, 1180 tests, build, build:pages. Playwright on the static export at 1280x900 and iPhone 14: both cases answered, no console errors, no horizontal overflow; chat screenshots of both viewports inspected.
 - Known gaps: answers are not saved (L2d). Sizes leave out WAL, dead tuples, TOAST and replicas, and each case says one copy.
 - Next: L2b.
+
+## 2026-12-31 - L2b: news feed and driver location case files
+
+- Hygiene: lock taken; no unmerged work branches (only the Dependabot branch, open PR #1, and `gh-pages`). `add_repo` was not available; the repo was already cloned. Coverage check: L2 stayed the next box.
+- Case Files now has four cases. `feed`: hybrid fan-out, feed keyed by reader, outbox and idempotent copy, sizing of feed rows and primary key. `drivers`: region partitioning, B-tree on grid cell so position updates can stay HOT, nearby search over neighbouring cells, current table apart from history.
+- `lib/dbms/capacity.ts`: `double precision` columns and a table fillfactor, both matched exactly against PGlite relation sizes. A PGlite test shows updates are HOT while no indexed value changes, and none are after a cell change or with a GiST index on the position.
+- Verified: lint, typecheck, 1184 tests, build, build:pages. Playwright on the static export at 1280x900 and iPhone 14: both new cases answered, no console errors, no horizontal overflow; screenshots inspected.
+- Known gaps: answers are not saved (L2d). Sizes leave out WAL, dead tuples, replicas and (where stated) indexes.
+- Next: L2c.
