@@ -110,6 +110,42 @@ const pingsPerDay = (DRIVERS_AVERAGE * 86_400) / PING_SECONDS;
 const historyRows = pingsPerDay * HISTORY_DAYS;
 const historyHeap = tableBytes(historyRows, HISTORY_COLUMNS);
 
+// Payments ledger
+const PAYMENTS_PER_DAY = 10e6;
+const ENTRIES_PER_PAYMENT = 2;
+const LEDGER_YEARS = 7;
+const ENTRY_ROWS = PAYMENTS_PER_DAY * ENTRIES_PER_PAYMENT * 365 * LEDGER_YEARS;
+const ENTRY_COLUMNS: Column[] = [
+  { name: "entry_id", type: "bigint" },
+  { name: "transfer_id", type: "bigint" },
+  { name: "account_id", type: "bigint" },
+  { name: "amount_minor", type: "bigint" },
+  { name: "created_at", type: "timestamptz" },
+  { name: "currency", type: "text", bytes: 3 },
+];
+const [ENTRY_ID, , ACCOUNT_ID] = ENTRY_COLUMNS;
+const entryHeap = tableBytes(ENTRY_ROWS, ENTRY_COLUMNS);
+const entryPk = indexBytes(ENTRY_ROWS, [ENTRY_ID], 0.9);
+const entryStatement = indexBytes(ENTRY_ROWS, [ACCOUNT_ID, ENTRY_ID], 0.7);
+const entryTotal = entryHeap + entryPk + entryStatement;
+const paymentRate = perSecond(PAYMENTS_PER_DAY);
+
+// Product analytics events
+const EVENTS_PER_DAY = 2e9;
+const RAW_DAYS = 90;
+const SOURCES = 5_000;
+const EVENT_NAMES = 100;
+const EVENT_COLUMNS: Column[] = [
+  { name: "event_id", type: "uuid" },
+  { name: "source_id", type: "bigint" },
+  { name: "at", type: "timestamptz" },
+  { name: "name", type: "text", bytes: 20 },
+  // jsonb is a variable-length value, laid out like text of the same stored size.
+  { name: "props", type: "text", bytes: 200 },
+];
+const eventDay = tableBytes(EVENTS_PER_DAY, EVENT_COLUMNS);
+const rollupRows = SOURCES * EVENT_NAMES * 24;
+
 export const CASE_STUDIES: CaseStudy[] = [
   {
     id: "shortener",
@@ -336,6 +372,120 @@ export const CASE_STUDIES: CaseStudy[] = [
       { id: "live", question: "Current-position table at 1 million rows, without indexes", unit: "MB", expected: positionHeap / 1e6, working: `${rowsPerPage(POSITION_COLUMNS, POSITION_FILL)} rows per 8 KB page at fillfactor 70, so about ${fmt(positionHeap / 1e6)} MB. The live data fits in memory: the problem is the write rate, not the size.` },
       { id: "daily", question: "History rows added per day", unit: "billion rows", expected: pingsPerDay / 1e9, working: `400,000 × 86,400 ÷ 4 = ${(pingsPerDay / 1e9).toFixed(2)} billion` },
       { id: "size", question: "History table for 7 days, one copy", unit: "TB", expected: historyHeap / TB, working: `${(historyRows / 1e9).toFixed(1)} billion rows at ${rowsPerPage(HISTORY_COLUMNS)} per page = ${tb(historyHeap)} TB, before any index. Partition it by day and drop old days.` },
+    ],
+  },
+  {
+    id: "ledger",
+    title: "Payments ledger",
+    icon: "💳",
+    brief: "Design the data layer for moving money between wallet accounts. Every payment must be recorded exactly once, no account may be overdrawn, and every balance must be explainable years later.",
+    assumptions: [
+      "10 million payments a day; each writes 2 ledger entries (one debit, one credit)",
+      "Peak traffic is 3× the daily average",
+      "Entries are kept for 7 years; 1 TB = 10¹² bytes",
+      "PostgreSQL entry row: entry_id, transfer_id, account_id, amount_minor (bigints), created_at, currency (3 bytes)",
+      "Indexes on entries: (entry_id), about 90% full, and (account_id, entry_id), about 70% full",
+    ],
+    decisions: [
+      {
+        id: "partition",
+        question: "If the ledger is split across nodes, what is the partition key of the entries and balances?",
+        choices: [
+          { text: "account_id (hashed)", correct: true, why: "A balance check and a statement each read one node. The cost: the two sides of a payment can sit on different nodes, which needs two-phase commit or a saga through clearing accounts, and a huge merchant account is hot." },
+          { text: "transfer_id (hashed)", why: "Both entries of a payment commit on one node, but a statement and a balance need entries from every node, and no node can guard against an overdraft." },
+          { text: "currency", why: "Payments rarely cross currencies, but there are only a few values and most traffic uses one or two of them, so load cannot spread." },
+        ],
+      },
+      {
+        id: "indexes",
+        question: "Which indexes and keys?",
+        choices: [
+          { text: "Entries: indexes on amount_minor and on created_at; transfers: primary key only", why: "Handy for reports, but a statement cannot find one account's rows, and nothing stops a retried payment from being recorded twice." },
+          { text: "Entries: primary key (entry_id) and (account_id, entry_id); transfers: unique (idempotency_key)", correct: true, why: "The composite index pages a statement and the unique key makes retries safe. The cost: indexes add most of the table's size again, and across nodes the key is only unique if transfers is partitioned by it." },
+          { text: "Entries: primary key (transfer_id, account_id); transfers: index on idempotency_key (not unique)", why: "It finds both sides of a payment, but statements need a different index, and a plain index does not reject the second copy of a retry." },
+        ],
+      },
+      {
+        id: "read",
+        question: "How is the spendable balance read?",
+        choices: [
+          { text: "SUM(amount_minor) over the account's entries on each request", why: "Always consistent with the ledger and nothing extra to maintain, but the cost grows with every payment the account has ever made." },
+          { text: "A cached balance refreshed every few seconds", why: "Cheap and fine for a dashboard, but authorising a payment from a stale number lets the same money be spent twice." },
+          { text: "A balances row per account, updated in the same transaction as the entries", correct: true, why: "One primary-key lookup, never out of step with what was committed. The cost: busy accounts queue on that row, and a job should still reconcile it against the entries." },
+        ],
+      },
+      {
+        id: "write",
+        question: "How is a payment written?",
+        choices: [
+          { text: "One transaction: insert the transfer with its idempotency key, debit with UPDATE ... WHERE balance >= amount, credit, insert both entries", correct: true, why: "The key stops replays, the conditional update cannot overdraw even at Read Committed, and it all commits or none does. The cost: lock accounts in a fixed order to avoid deadlocks, and hot rows limit throughput." },
+          { text: "Read the balance, check it in the application, then write the new value at Read Committed", why: "Simple to code, but two payments can read the same balance and both pass; one write then overwrites the other." },
+          { text: "Update the two balances only and write entries later from application logs", why: "Fewer writes on the hot path, but a lost log line leaves money that moved with no record to audit." },
+        ],
+      },
+    ],
+    estimates: [
+      { id: "writes", question: "Average payments per second", unit: "payments/s", expected: paymentRate, working: `10 M ÷ 86,400 ≈ ${fmt(paymentRate)}` },
+      { id: "peak", question: "Peak ledger entries inserted per second", unit: "rows/s", expected: paymentRate * ENTRIES_PER_PAYMENT * PEAK, working: `${fmt(paymentRate)} × 2 × 3 ≈ ${fmt(paymentRate * ENTRIES_PER_PAYMENT * PEAK)}` },
+      { id: "rows", question: "Entries after 7 years", unit: "billion rows", expected: ENTRY_ROWS / 1e9, working: `10 M × 2 × 365 × 7 = ${(ENTRY_ROWS / 1e9).toFixed(1)} billion` },
+      { id: "size", question: "Entries table plus both indexes, one copy", unit: "TB", expected: entryTotal / TB, working: `Table ${tb(entryHeap)} TB (${rowsPerPage(ENTRY_COLUMNS)} rows per 8 KB page) + primary key ${tb(entryPk)} TB + statement index ${tb(entryStatement)} TB = ${tb(entryTotal)} TB. Partition by month so old data can move to cheaper storage.` },
+    ],
+  },
+  {
+    id: "events",
+    title: "Analytics events",
+    icon: "📊",
+    brief: "Design the data layer for product analytics. Customers' apps send events, sometimes twice and sometimes late; dashboards chart hourly counts per event name; raw events are kept for a limited time.",
+    assumptions: [
+      "2 billion events a day; peak traffic is 3× the daily average",
+      "5,000 customer apps (sources), up to 100 event names each",
+      "Raw events are kept for 90 days; 1 TB = 10¹² bytes",
+      "PostgreSQL row: event_id (uuid), source_id (bigint), at (timestamptz), name (20 bytes), props (jsonb, 200 bytes stored); count the table only, without indexes",
+      "A retry resends the same source_id, event_id and at",
+    ],
+    decisions: [
+      {
+        id: "partition",
+        question: "How are raw events partitioned?",
+        choices: [
+          { text: "Hash of event_id", why: "Writes spread perfectly, but every dashboard query touches every node, and expiring old data means deleting billions of rows." },
+          { text: "source_id only", why: "One customer's queries stay on one node, but the biggest customer makes it hot and old data still has to be deleted row by row." },
+          { text: "By day of event time, spread across nodes by source_id", correct: true, why: "Expiry drops whole partitions and queries prune by day and source. The cost: large sources still skew nodes, and late events land in older partitions." },
+        ],
+      },
+      {
+        id: "indexes",
+        question: "Which indexes on raw events?",
+        choices: [
+          { text: "One unique index on (source_id, at, event_id)", correct: true, why: "It rejects resends, contains both the partition and distribution columns, and serves drill-downs by source and time. The cost: a wide key on the hottest table, and finding an event by event_id alone is not covered." },
+          { text: "A BRIN index on at only", why: "Tiny and cheap to maintain when rows arrive roughly in time order, but it cannot be unique, so resent events are stored twice." },
+          { text: "A GIN index on props and a B-tree on every other column", why: "Any filter can use an index, but each insert maintains all of them and ingestion falls behind." },
+        ],
+      },
+      {
+        id: "read",
+        question: "What serves the hourly dashboard?",
+        choices: [
+          { text: "GROUP BY over the raw events on every page load", why: "Always fresh with no extra storage, but each load reads millions of rows for a busy source." },
+          { text: "An hourly rollup table keyed by (source_id, hour, name), updated as batches arrive", correct: true, why: "A chart reads a few thousand small rows. The cost: a second copy to keep correct, and questions about other dimensions still go to raw data." },
+          { text: "A materialized view over all raw events, refreshed every minute", why: "Easy to define, but each REFRESH recomputes the whole result, including 89 days that did not change." },
+        ],
+      },
+      {
+        id: "write",
+        question: "How are events ingested?",
+        choices: [
+          { text: "One INSERT and commit per event, straight from the API", why: "Each event is durable at once, but a commit per event wastes the database on flushes and a traffic spike hits it directly." },
+          { text: "Batch inserts, with a row trigger that increments the matching rollup row", why: "The rollup is always exact, but thousands of events update the same few rows, which serialises writers and creates many dead row versions." },
+          { text: "Buffer in a durable queue; insert batches with ON CONFLICT DO NOTHING and add only the returned rows to the rollup, in one transaction", correct: true, why: "Spikes wait in the queue and a replayed batch counts nothing twice. The cost: dashboards lag by the queue delay." },
+        ],
+      },
+    ],
+    estimates: [
+      { id: "writes", question: "Peak events per second", unit: "events/s", expected: perSecond(EVENTS_PER_DAY) * PEAK, working: `2 B ÷ 86,400 × 3 ≈ ${fmt(perSecond(EVENTS_PER_DAY) * PEAK)}` },
+      { id: "daily", question: "Raw table growth per day", unit: "TB", expected: eventDay / TB, working: `2 B rows at ${rowsPerPage(EVENT_COLUMNS)} per 8 KB page ≈ ${(eventDay / TB).toFixed(2)} TB` },
+      { id: "size", question: "Raw table for 90 days, one copy", unit: "TB", expected: (eventDay * RAW_DAYS) / TB, working: `${(eventDay / TB).toFixed(2)} TB × 90 = ${tb(eventDay * RAW_DAYS)} TB. A columnar store or compressed files are worth proposing for history.` },
+      { id: "rollup", question: "Most rollup rows that can be added per day", unit: "million rows", expected: rollupRows / 1e6, working: `5,000 × 100 × 24 = ${rollupRows / 1e6} million, against 2 billion raw events` },
     ],
   },
 ];

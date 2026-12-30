@@ -80,6 +80,29 @@ describe("capacity solver against real PostgreSQL relation sizes", () => {
     expect(await size("feed_items")).toBe(tableBytes(N, [positions[0], positions[1]]));
   });
 
+  it("predicts the ledger entry and analytics event tables", async () => {
+    await db.exec(`CREATE TABLE le (entry_id bigint, transfer_id bigint, account_id bigint, amount_minor bigint, created_at timestamptz, currency text);
+      INSERT INTO le SELECT g, g, g, -500, now(), 'INR' FROM generate_series(1, ${N}) g;
+      CREATE TABLE ev (event_id uuid, source_id bigint, at timestamptz, name text, props jsonb);
+      INSERT INTO ev SELECT md5(g::text)::uuid, 1, now(), repeat('n', 20), jsonb_build_object('k', repeat('v', 187)) FROM generate_series(1, ${N}) g;`);
+    const entries: Column[] = [
+      ...["entry_id", "transfer_id", "account_id", "amount_minor"].map((name) => ({ name, type: "bigint" as const })),
+      { name: "created_at", type: "timestamptz" },
+      { name: "currency", type: "text", bytes: 3 },
+    ];
+    const events: Column[] = [
+      { name: "event_id", type: "uuid" },
+      { name: "source_id", type: "bigint" },
+      { name: "at", type: "timestamptz" },
+      { name: "name", type: "text", bytes: 20 },
+      { name: "props", type: "text", bytes: 200 },
+    ];
+    const stored = await db.query<{ n: number }>("SELECT pg_column_size(props)::int AS n FROM ev LIMIT 1");
+    expect(stored.rows[0].n).toBe(204); // 200 bytes of value and a 4-byte header
+    expect(await size("le")).toBe(tableBytes(N, entries));
+    expect(await size("ev")).toBe(tableBytes(N, events));
+  });
+
   /**
    * HOT and all updates made by one statement, then rolled back. The counters
    * can still hold earlier, unflushed work of this session, so take the difference.
@@ -128,6 +151,14 @@ describe("case studies", () => {
     expect(closeTo(expected("drivers", "live"), 98.7, 0.02)).toBe(true);
     expect(expected("drivers", "daily")).toBeCloseTo(8.64, 5);
     expect(closeTo(expected("drivers", "size"), 3.64, 0.02)).toBe(true);
+    expect(expected("ledger", "writes")).toBeCloseTo(115.74, 1);
+    expect(expected("ledger", "peak")).toBeCloseTo(694.4, 0);
+    expect(expected("ledger", "rows")).toBeCloseTo(51.1, 5);
+    expect(closeTo(expected("ledger", "size"), 7.1, 0.02)).toBe(true);
+    expect(expected("events", "writes")).toBeCloseTo(69_444, 0);
+    expect(closeTo(expected("events", "daily"), 0.607, 0.02)).toBe(true);
+    expect(closeTo(expected("events", "size"), 54.6, 0.02)).toBe(true);
+    expect(expected("events", "rollup")).toBe(12);
   });
 
   it("has four decisions per case, one best choice each, not always in the same place", () => {
