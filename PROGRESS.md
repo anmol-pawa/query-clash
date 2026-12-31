@@ -1243,7 +1243,7 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 
 ## 2027-01-01 - L2d: flash-sale and leaderboard case files, L2 complete
 
-- Hygiene: lock taken; no unmerged work branches (only the Dependabot branch, open PR #1, and `gh-pages`). `add_repo` was not available; the repo was already cloned. Coverage check: L2 stayed the next box.
+- Hygiene: the lock was not taken (the write failed because `.routine/` did not exist; `origin/main` had not moved when landing); no unmerged work branches (only the Dependabot branch, open PR #1, and `gh-pages`). `add_repo` was not available; the repo was already cloned. Coverage check: L2 stayed the next box.
 - Case Files now has eight cases. `flashsale`: stock split into buckets chosen by customer, one unit per customer, conditional decrement, single-row throughput. `leaderboard`: season then player partitioning, ranking index, approximate ranks, resend-safe point adds.
 - A case answered with full marks is remembered (`save.cases`, ticked on its tab and counted on the Interview page). Old saves get an empty list and keep everything else.
 - `lib/dbms/capacity.ts`: `rowWritesPerSecond` (commits one locked row can take). The 4 ms lock time is a stated assumption of the case, not a measurement.
