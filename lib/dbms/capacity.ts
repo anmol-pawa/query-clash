@@ -66,6 +66,12 @@ export function indexBytes(rows: number, key: Column[], fill: number): number {
 
 export const perSecond = (perDay: number) => perDay / 86_400;
 
+/**
+ * A row lock is held until its transaction ends, so writers to one row take
+ * turns: this is the most commits per second that row can see.
+ */
+export const rowWritesPerSecond = (lockHeldMs: number) => 1000 / lockHeldMs;
+
 /** Is an estimate close enough? Interview sizing is judged on magnitude and method, not digits. */
 export const closeTo = (answer: number, expected: number, tolerance = 0.2) =>
   Number.isFinite(answer) && Math.abs(answer - expected) <= expected * tolerance;

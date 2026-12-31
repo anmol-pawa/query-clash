@@ -38,6 +38,7 @@ export interface SaveData {
   loopResults: LoopResult[]; // scorecards of the last mock loops, newest first
   fixed: string[]; // "Fix the query" mission ids repaired at least once
   solved: string[]; // Practice mission ids solved at least once
+  cases: string[]; // case study ids answered with full marks at least once
 }
 
 const KEY = "query-clash-save-v1";
@@ -62,6 +63,7 @@ const DEFAULT: SaveData = {
   loopResults: [],
   fixed: [],
   solved: [],
+  cases: [],
 };
 
 let cache: SaveData | null = null;

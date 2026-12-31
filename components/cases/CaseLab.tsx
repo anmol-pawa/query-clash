@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { CASE_STUDIES } from "@/content/cases/caseStudies";
-import { CaseAnswers, gradeCase } from "@/lib/cases";
+import { CaseAnswers, gradeCase, rememberSolved } from "@/lib/cases";
+import { updateSave, useSave } from "@/lib/save";
 import { Button } from "@/components/ui/kit";
 
 const OK = "#4ade80";
@@ -17,6 +18,12 @@ export function CaseLab() {
   const mine = answers[sel] ?? EMPTY;
   const shown = !!checked[sel];
   const grade = gradeCase(study, mine);
+  const solved = useSave().cases;
+
+  const check = () => {
+    setChecked((c) => ({ ...c, [sel]: true }));
+    if (grade.score === grade.total) updateSave((s) => ({ ...s, cases: rememberSolved(s.cases, sel, grade) }));
+  };
 
   const update = (next: CaseAnswers) => {
     setAnswers((a) => ({ ...a, [sel]: next }));
@@ -25,6 +32,9 @@ export function CaseLab() {
 
   return (
     <div data-testid="case-lab">
+      <p className="mb-2 text-xs text-white/60" data-testid="cases-solved">
+        {CASE_STUDIES.filter((c) => solved.includes(c.id)).length}/{CASE_STUDIES.length} solved · full marks closes a file
+      </p>
       <div className="flex flex-wrap gap-2" role="tablist">
         {CASE_STUDIES.map((c) => (
           <button
@@ -36,6 +46,7 @@ export function CaseLab() {
             className={`px-btn pointer-coarse:min-h-11 px-3 py-1.5 text-sm ${c.id === sel ? "px-btn-primary text-[#06040d]" : "text-white/80"}`}
           >
             {c.icon} {c.title}
+            {solved.includes(c.id) && <span aria-label="solved"> ✔</span>}
           </button>
         ))}
       </div>
@@ -111,7 +122,7 @@ export function CaseLab() {
       </section>
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Button variant="primary" size="lg" data-testid="case-check" onClick={() => setChecked((c) => ({ ...c, [sel]: true }))}>
+        <Button variant="primary" size="lg" data-testid="case-check" onClick={check}>
           ▶ Check answers
         </Button>
         <Button variant="ghost" onClick={() => update(EMPTY)}>

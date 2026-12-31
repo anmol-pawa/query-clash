@@ -1240,3 +1240,13 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: lint, typecheck, 1187 tests, build, build:pages. Playwright on the static export at 1280x900 and iPhone 14: both new cases answered, no console errors, no horizontal overflow; screenshots inspected.
 - Known gaps: answers are not saved (L2d). Sizes leave out WAL, dead tuples, replicas, compression and (where stated) indexes.
 - Next: L2d.
+
+## 2027-01-01 - L2d: flash-sale and leaderboard case files, L2 complete
+
+- Hygiene: lock taken; no unmerged work branches (only the Dependabot branch, open PR #1, and `gh-pages`). `add_repo` was not available; the repo was already cloned. Coverage check: L2 stayed the next box.
+- Case Files now has eight cases. `flashsale`: stock split into buckets chosen by customer, one unit per customer, conditional decrement, single-row throughput. `leaderboard`: season then player partitioning, ranking index, approximate ranks, resend-safe point adds.
+- A case answered with full marks is remembered (`save.cases`, ticked on its tab and counted on the Interview page). Old saves get an empty list and keep everything else.
+- `lib/dbms/capacity.ts`: `rowWritesPerSecond` (commits one locked row can take). The 4 ms lock time is a stated assumption of the case, not a measurement.
+- Verified: lint (one old warning in `tests/schemaDesign.test.ts`), typecheck, 1196 tests, build, build:pages. PGlite tests cover one-unit-per-customer and no oversell (single session, not concurrent), lost HOT updates once `available` is indexed, score table and index sizes, a top-100 plan without a sort, and a resent match report. Playwright on the static export at 1280x900 and iPhone 14: both new cases 8/8, the solved count survives a reload, no console errors, no horizontal overflow; screenshots inspected.
+- Known gaps: partial answers are not saved, only solved cases. No concurrent-session test (PGlite has one session). Sizes leave out WAL, dead tuples and replicas.
+- Next: L3 (query-performance lab; split it into run-sized sub-boxes first).

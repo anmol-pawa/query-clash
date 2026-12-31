@@ -1,8 +1,8 @@
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { CASE_STUDIES } from "@/content/cases/caseStudies";
-import { gradeCase, parseEstimate } from "@/lib/cases";
-import { Column, closeTo, dataBytes, indexBytes, rowsPerPage, tableBytes } from "@/lib/dbms/capacity";
+import { gradeCase, parseEstimate, rememberSolved } from "@/lib/cases";
+import { Column, closeTo, dataBytes, indexBytes, rowWritesPerSecond, rowsPerPage, tableBytes } from "@/lib/dbms/capacity";
 
 let db: PGlite;
 beforeAll(async () => {
@@ -128,6 +128,79 @@ describe("capacity solver against real PostgreSQL relation sizes", () => {
   });
 });
 
+describe("flash sale and leaderboard claims on PGlite", () => {
+  const one = async <T>(sql: string) => (await db.query<T>(sql)).rows;
+  const hot = async (sql: string, table: string) => {
+    const read = async () =>
+      (await one<{ n: number }>(`SELECT pg_stat_get_xact_tuples_hot_updated('${table}'::regclass)::int AS n`))[0].n;
+    await db.exec("BEGIN");
+    const before = await read();
+    await db.exec(sql);
+    const n = (await read()) - before;
+    await db.exec("ROLLBACK");
+    return n;
+  };
+
+  it("takes one unit per customer and never goes below zero", async () => {
+    await db.exec(`CREATE TABLE stock (product_id bigint, bucket int, available int NOT NULL CHECK (available >= 0), PRIMARY KEY (product_id, bucket)) WITH (fillfactor = 50);
+      CREATE TABLE holds (product_id bigint, bucket int, customer_id bigint, expires_at timestamptz, UNIQUE (product_id, bucket, customer_id));
+      INSERT INTO stock VALUES (1, 0, 1);`);
+    const reserve = async (customer: number) => {
+      await db.exec("BEGIN");
+      const held = await one(`INSERT INTO holds VALUES (1, 0, ${customer}, now()) ON CONFLICT DO NOTHING RETURNING 1`);
+      const taken = held.length
+        ? await one("UPDATE stock SET available = available - 1 WHERE product_id = 1 AND bucket = 0 AND available > 0 RETURNING 1")
+        : [];
+      await db.exec(taken.length ? "COMMIT" : "ROLLBACK");
+      return taken.length === 1;
+    };
+    expect(await reserve(7)).toBe(true);
+    expect(await reserve(7)).toBe(false); // the same customer again
+    expect(await reserve(8)).toBe(false); // sold out
+    expect(await one("SELECT available FROM stock")).toEqual([{ available: 0 }]);
+    expect(await one("SELECT customer_id::int AS c FROM holds")).toEqual([{ c: 7 }]);
+  });
+
+  it("loses HOT updates once the changing column is indexed", async () => {
+    await db.exec("UPDATE stock SET available = 100");
+    expect(await hot("UPDATE stock SET available = available - 1", "stock")).toBe(1);
+    await db.exec("CREATE INDEX stock_available ON stock (available)");
+    expect(await hot("UPDATE stock SET available = available - 1", "stock")).toBe(0);
+  });
+
+  const scores: Column[] = [
+    { name: "season_id", type: "int" },
+    { name: "player_id", type: "bigint" },
+    { name: "score", type: "bigint" },
+    { name: "updated_at", type: "timestamptz" },
+  ];
+
+  it("sizes the score table and both indexes, and reads the top 100 without sorting", async () => {
+    await db.exec(`CREATE TABLE scores (season_id int, player_id bigint, score bigint, updated_at timestamptz, PRIMARY KEY (season_id, player_id));
+      INSERT INTO scores SELECT 1, g, g % 1000, now() FROM generate_series(1, ${N}) g;
+      REINDEX TABLE scores;
+      CREATE INDEX scores_rank ON scores (season_id, score DESC, player_id);
+      ANALYZE scores;`);
+    expect(await size("scores")).toBe(tableBytes(N, scores));
+    expect(closeTo(await size("scores_pkey"), indexBytes(N, [scores[0], scores[1]], 0.9), 0.05)).toBe(true);
+    expect(closeTo(await size("scores_rank"), indexBytes(N, [scores[0], scores[2], scores[1]], 0.9), 0.05)).toBe(true);
+    const plan = JSON.stringify(await one("EXPLAIN (FORMAT JSON) SELECT player_id FROM scores WHERE season_id = 1 ORDER BY score DESC, player_id LIMIT 100"));
+    expect(plan).toContain("scores_rank");
+    expect(plan).not.toContain("Sort");
+    expect(await hot("UPDATE scores SET score = score + 1 WHERE player_id <= 100", "scores")).toBe(0);
+  });
+
+  it("adds a resent match report only once", async () => {
+    await db.exec("CREATE TABLE results (match_id bigint, player_id bigint, points int, PRIMARY KEY (match_id, player_id))");
+    const report = `WITH fresh AS (INSERT INTO results VALUES (9, 1, 30) ON CONFLICT DO NOTHING RETURNING player_id, points)
+      INSERT INTO scores AS s SELECT 2, player_id, points, now() FROM fresh
+      ON CONFLICT (season_id, player_id) DO UPDATE SET score = s.score + EXCLUDED.score`;
+    await db.exec(report);
+    await db.exec(report);
+    expect(await one("SELECT score::int AS score FROM scores WHERE season_id = 2")).toEqual([{ score: 30 }]);
+  });
+});
+
 describe("case studies", () => {
   const study = (id: string) => CASE_STUDIES.find((c) => c.id === id)!;
   const expected = (id: string, e: string) => study(id).estimates.find((x) => x.id === e)!.expected;
@@ -159,6 +232,26 @@ describe("case studies", () => {
     expect(closeTo(expected("events", "daily"), 0.607, 0.02)).toBe(true);
     expect(closeTo(expected("events", "size"), 54.6, 0.02)).toBe(true);
     expect(expected("events", "rollup")).toBe(12);
+  });
+
+  it("computes the flash sale and leaderboard numbers", () => {
+    expect(CASE_STUDIES).toHaveLength(8);
+    expect(rowWritesPerSecond(4)).toBe(250);
+    expect(expected("flashsale", "writes")).toBe(100_000);
+    expect(expected("flashsale", "rowrate")).toBe(250);
+    expect(expected("flashsale", "drain")).toBe(40);
+    expect(expected("flashsale", "buckets")).toBe(20);
+    expect(expected("leaderboard", "writes")).toBeCloseTo(3472, 0);
+    expect(expected("leaderboard", "reads")).toBeCloseTo(1736, 0);
+    expect(expected("leaderboard", "counted")).toBe(10);
+    // 20 M rows: 136 per page = 1.205 GB; indexes 0.813 GB and 1.044 GB
+    expect(closeTo(expected("leaderboard", "size"), 3.06, 0.01)).toBe(true);
+  });
+
+  it("remembers a case only on full marks, and only once", () => {
+    expect(rememberSolved([], "chat", { score: 8, total: 9 })).toEqual([]);
+    expect(rememberSolved([], "chat", { score: 9, total: 9 })).toEqual(["chat"]);
+    expect(rememberSolved(["chat"], "chat", { score: 9, total: 9 })).toEqual(["chat"]);
   });
 
   it("has four decisions per case, one best choice each, not always in the same place", () => {

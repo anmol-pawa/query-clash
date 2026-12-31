@@ -13,6 +13,7 @@ import { DECK_SIZE } from "@/game/engine/interviewBattle";
 import { sfx } from "@/game/audio/synth";
 import { bossSprite } from "@/game/sprites/roster";
 import { SCHEMA_DRILLS } from "@/content/interview/schemaScenarios";
+import { CASE_STUDIES } from "@/content/cases/caseStudies";
 import { LOOP_MINUTES, buildLoop, retryDeck, type Round } from "@/lib/loop";
 import { buildMock, clock, MOCK_MINUTES, MOCK_SIZE } from "@/lib/mock";
 import { MAX_BOX, boxCounts, buildDrill, dayNumber, dueCount, weakTopics } from "@/lib/leitner";
@@ -379,7 +380,7 @@ export default function InterviewPage() {
               )}
               {sel === "distributed" && (
                 <LinkButton href="/interview/cases" variant="ghost" size="md" className="mt-3 w-full">
-                  📐 Case files
+                  📐 Case files {save.cases.length}/{CASE_STUDIES.length}
                 </LinkButton>
               )}
               {sel === "storage" && (

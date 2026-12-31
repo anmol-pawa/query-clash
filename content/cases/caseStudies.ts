@@ -1,5 +1,5 @@
 /** "Design the data layer for X": four decisions with trade-offs, then capacity numbers from lib/dbms/capacity.ts. */
-import { Column, indexBytes, perSecond, rowsPerPage, tableBytes } from "@/lib/dbms/capacity";
+import { Column, indexBytes, perSecond, rowWritesPerSecond, rowsPerPage, tableBytes } from "@/lib/dbms/capacity";
 
 export interface Choice {
   text: string;
@@ -145,6 +145,36 @@ const EVENT_COLUMNS: Column[] = [
 ];
 const eventDay = tableBytes(EVENTS_PER_DAY, EVENT_COLUMNS);
 const rollupRows = SOURCES * EVENT_NAMES * 24;
+
+// Flash-sale inventory
+const SHOPPERS = 2e6;
+const RUSH_SECONDS = 60;
+const SALE_STOCK = 10_000;
+const LOCK_MS = 4;
+const SELL_OUT_SECONDS = 2;
+const buyPeak = (SHOPPERS / RUSH_SECONDS) * PEAK;
+const oneRowRate = rowWritesPerSecond(LOCK_MS);
+const stockBuckets = Math.ceil(SALE_STOCK / SELL_OUT_SECONDS / oneRowRate);
+
+// Game leaderboard
+const RANKED_PLAYERS = 20e6;
+const DAILY_PLAYERS = 10e6;
+const MATCHES_PER_PLAYER = 10;
+const VIEWS_PER_PLAYER = 5;
+const SCORE_COLUMNS: Column[] = [
+  { name: "season_id", type: "int" },
+  { name: "player_id", type: "bigint" },
+  { name: "score", type: "bigint" },
+  { name: "updated_at", type: "timestamptz" },
+];
+const [SEASON, PLAYER, SCORE] = SCORE_COLUMNS;
+const scoreHeap = tableBytes(RANKED_PLAYERS, SCORE_COLUMNS);
+const scorePk = indexBytes(RANKED_PLAYERS, [SEASON, PLAYER], 0.7);
+const scoreRank = indexBytes(RANKED_PLAYERS, [SEASON, SCORE, PLAYER], 0.7);
+const scoreTotal = scoreHeap + scorePk + scoreRank;
+const gb = (n: number) => (n / 1e9).toFixed(2);
+const scorePeak = perSecond(DAILY_PLAYERS * MATCHES_PER_PLAYER) * PEAK;
+const viewPeak = perSecond(DAILY_PLAYERS * VIEWS_PER_PLAYER) * PEAK;
 
 export const CASE_STUDIES: CaseStudy[] = [
   {
@@ -486,6 +516,119 @@ export const CASE_STUDIES: CaseStudy[] = [
       { id: "daily", question: "Raw table growth per day", unit: "TB", expected: eventDay / TB, working: `2 B rows at ${rowsPerPage(EVENT_COLUMNS)} per 8 KB page ≈ ${(eventDay / TB).toFixed(2)} TB` },
       { id: "size", question: "Raw table for 90 days, one copy", unit: "TB", expected: (eventDay * RAW_DAYS) / TB, working: `${(eventDay / TB).toFixed(2)} TB × 90 = ${tb(eventDay * RAW_DAYS)} TB. A columnar store or compressed files are worth proposing for history.` },
       { id: "rollup", question: "Most rollup rows that can be added per day", unit: "million rows", expected: rollupRows / 1e6, working: `5,000 × 100 × 24 = ${rollupRows / 1e6} million, against 2 billion raw events` },
+    ],
+  },
+  {
+    id: "flashsale",
+    title: "Flash sale",
+    icon: "⚡",
+    brief: "Design the inventory data layer for a flash sale. One product with limited stock goes on sale at a fixed time. It must never oversell, each customer gets at most one, and an unpaid reservation is released after 10 minutes.",
+    assumptions: [
+      "2 million shoppers press Buy in the first 60 seconds; the worst second is 3× the average",
+      "10,000 units of one product",
+      "A transaction keeps the stock row locked for 4 ms, from its UPDATE to the end of COMMIT",
+      "The stock should be able to sell out in about 2 seconds",
+      "PostgreSQL at the default Read Committed isolation",
+    ],
+    decisions: [
+      {
+        id: "partition",
+        question: "What key spreads the stock and its reservations?",
+        choices: [
+          { text: "Hash of customer_id for reservations, with the stock row elsewhere", why: "Buyers spread evenly, but taking a unit and recording it now spans two nodes, so you need a distributed transaction or risk losing units." },
+          { text: "product_id alone", why: "Right for ordinary products and keeps one local transaction, but the sale is one product: every buyer queues on one row on one node." },
+          { text: "(product_id, bucket): stock split into rows, bucket chosen by hash of customer_id", correct: true, why: "Writers queue on many rows, and a customer always lands in the same bucket. The cost: one bucket can sell out while others still hold stock, so units must be moved between them." },
+        ],
+      },
+      {
+        id: "indexes",
+        question: "Which index set?",
+        choices: [
+          { text: "Stock keyed (product_id, bucket); reservations unique on (product_id, bucket, customer_id), plus a partial index on expires_at for unpaid holds", correct: true, why: "The database enforces one per customer and the expiry job reads only open holds. The cost: every reservation maintains these indexes during the rush." },
+          { text: "The same keys, plus a B-tree on stock.available to find buckets with stock", why: "Finding a non-empty bucket gets easy, but every sale changes an indexed column, so updates to the hottest rows can no longer be HOT." },
+          { text: "No unique index on reservations; the application looks for an existing one first", why: "Fewer index writes, but two tabs can both find nothing and both insert. Only a constraint closes that race." },
+        ],
+      },
+      {
+        id: "read",
+        question: "What tells shoppers on the product page whether stock remains?",
+        choices: [
+          { text: "SUM(available) on the primary for every page view", why: "Always exact, but millions of page views hit the database while it is busiest, and the figure is out of date as soon as it is shown anyway." },
+          { text: "A cached sold-out flag and rough count; the database decides at Buy time", correct: true, why: "Page traffic never reaches the stock rows. The cost: a page can show stock for a moment after it is gone, and that buyer is refused." },
+          { text: "An asynchronous replica, and the application accepts the order if it shows stock", why: "It offloads the primary, but the replica lags, so trusting it for the decision sells units that no longer exist." },
+        ],
+      },
+      {
+        id: "write",
+        question: "How is a unit reserved?",
+        choices: [
+          { text: "SELECT available, check it in the application, then UPDATE to the value read minus 1", why: "Simple, but two buyers read the same value and write the same result: a lost update that oversells." },
+          { text: "Lock the stock row with SELECT FOR UPDATE, call the payment provider, then decrement", why: "It cannot oversell, but the lock is held for a payment round trip of seconds, so one buyer at a time gets through." },
+          { text: "Insert the reservation with ON CONFLICT DO NOTHING; if it went in, UPDATE ... SET available = available - 1 WHERE available > 0; roll back if no row changed; pay afterwards", correct: true, why: "The condition is re-checked on the latest row version, and the stock lock is taken last and held briefly. The cost: an expiry job must return unpaid units." },
+        ],
+      },
+    ],
+    estimates: [
+      { id: "writes", question: "Peak Buy requests per second", unit: "requests/s", expected: buyPeak, working: `2 M ÷ 60 × 3 = ${fmt(buyPeak)}` },
+      { id: "rowrate", question: "Most sales per second through a single stock row", unit: "sales/s", expected: oneRowRate, working: `1,000 ms ÷ 4 ms held = ${fmt(oneRowRate)}: writers to one row take turns` },
+      { id: "drain", question: "Time to sell every unit through that single row", unit: "seconds", expected: SALE_STOCK / oneRowRate, working: `10,000 ÷ ${fmt(oneRowRate)} = ${SALE_STOCK / oneRowRate} s, while everyone else waits or times out` },
+      { id: "buckets", question: "Stock buckets needed to sell out in 2 seconds", unit: "buckets", expected: stockBuckets, working: `10,000 ÷ 2 s = 5,000 sales/s; ÷ ${fmt(oneRowRate)} per row = ${stockBuckets}. An admission queue in front is worth proposing too.` },
+    ],
+  },
+  {
+    id: "leaderboard",
+    title: "Leaderboard",
+    icon: "🏆",
+    brief: "Design the data layer for a game's weekly leaderboard. Each finished match adds points to a player's season total; players open the global top 100 and their own rank. Match reports can be sent twice.",
+    assumptions: [
+      "20 million players have a score this season; 10 million play on a given day",
+      "A daily player finishes 10 matches and opens the leaderboard 5 times; peak is 3× the average",
+      "PostgreSQL row: season_id (int), player_id (bigint), score (bigint), updated_at (timestamptz); 1 GB = 10⁹ bytes",
+      "Two B-tree indexes, about 70% full: (season_id, player_id) and (season_id, score, player_id)",
+    ],
+    decisions: [
+      {
+        id: "partition",
+        question: "If one season must be split across nodes, how?",
+        choices: [
+          { text: "By season, and within it by hash of player_id", correct: true, why: "Score writes spread evenly and old seasons detach cheaply. The cost: the top 100 and any rank must ask every node and combine the answers." },
+          { text: "By score range", why: "The top players sit together, but each match can move a row to another node and the busiest ranges get hot." },
+          { text: "By season_id only", why: "Ranking stays on one node, but the current season takes all the traffic, so splitting it achieved nothing." },
+        ],
+      },
+      {
+        id: "indexes",
+        question: "Which index set on the score table?",
+        choices: [
+          { text: "Primary key (season_id, player_id) only", why: "Cheapest writes and updates can stay HOT, but every top-100 request sorts the whole season." },
+          { text: "Primary key (season_id, player_id) and an index on (season_id, score DESC, player_id)", correct: true, why: "The top 100 is the first 100 index entries, with a stable tie order. The cost: every score change updates an indexed column, so it writes new index entries and is not HOT." },
+          { text: "Primary key (season_id, player_id) and an index on (score) alone", why: "It orders scores, but mixes all seasons, so the current top 100 must skip past every higher score from the past." },
+        ],
+      },
+      {
+        id: "read",
+        question: "What serves the top 100 and a player's own rank?",
+        choices: [
+          { text: "RANK() over the whole season on each request", why: "Exact and short to write, but it processes 20 million rows to return one." },
+          { text: "COUNT(*) of higher scores from the ranking index on each request", why: "Exact, and quick for leaders, but a mid-table player makes it read millions of index entries every time." },
+          { text: "A cached top 100, and a rank estimated from counts per score band, exact only near the top", correct: true, why: "Reads stay small at any rank. The cost: ranks are approximate and a few seconds old. An in-memory sorted set is the other common answer, with a second store to rebuild." },
+        ],
+      },
+      {
+        id: "write",
+        question: "How is a match result applied?",
+        choices: [
+          { text: "Read the score, add the points in the application, write it back", why: "Easy to follow, but two matches finishing together overwrite each other and points are lost." },
+          { text: "Upsert score = score + points for every report received", why: "The addition is atomic, but a resent report is added again." },
+          { text: "In one transaction: record (match_id, player_id) under a unique key, and add the points only if that insert went in", correct: true, why: "Resends change nothing and additions cannot be lost. The cost: a results table that grows with every match and needs its own expiry." },
+        ],
+      },
+    ],
+    estimates: [
+      { id: "writes", question: "Peak score updates per second", unit: "writes/s", expected: scorePeak, working: `10 M × 10 ÷ 86,400 × 3 ≈ ${fmt(scorePeak)}` },
+      { id: "reads", question: "Peak leaderboard views per second", unit: "reads/s", expected: viewPeak, working: `10 M × 5 ÷ 86,400 × 3 ≈ ${fmt(viewPeak)}` },
+      { id: "counted", question: "Index entries COUNT(*) reads to rank the median player", unit: "million entries", expected: RANKED_PLAYERS / 2 / 1e6, working: `Half of 20 million players are above: ${RANKED_PLAYERS / 2 / 1e6} million` },
+      { id: "size", question: "One season: table plus both indexes, one copy", unit: "GB", expected: scoreTotal / 1e9, working: `table ${gb(scoreHeap)} + primary key ${gb(scorePk)} + ranking index ${gb(scoreRank)} = ${gb(scoreTotal)} GB, before dead rows from updates. It fits in memory on one node.` },
     ],
   },
 ];

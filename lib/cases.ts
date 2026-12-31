@@ -14,6 +14,11 @@ export function parseEstimate(text: string | undefined): number {
   return /^\d+(\.\d+)?$|^\.\d+$/.test(clean) ? Number(clean) : NaN;
 }
 
+/** Ids of the cases solved so far, adding `id` when the grade is full marks. */
+export function rememberSolved(solved: readonly string[], id: string, grade: { score: number; total: number }): string[] {
+  return grade.score === grade.total && !solved.includes(id) ? [...solved, id] : [...solved];
+}
+
 export function gradeCase(study: CaseStudy, answers: CaseAnswers) {
   const decisions = Object.fromEntries(study.decisions.map((d) => [d.id, !!d.choices[answers.picks[d.id]]?.correct]));
   const estimates = Object.fromEntries(study.estimates.map((e) => [e.id, closeTo(parseEstimate(answers.numbers[e.id]), e.expected)]));
