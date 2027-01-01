@@ -11,7 +11,7 @@ import { Dialect, DialectHint, detectMismatch, lintOracle } from "../dialect/lin
 import { transpileOracle } from "../dialect/oracle";
 import { splitStatements, tokenize } from "../sql/tokenize";
 import { tutor } from "./errorTutor";
-import { checkPlan, type PlanNode } from "./planRules";
+import { buffersTouched, checkPlan, needsRun, rowsExamined, type PlanNode } from "./planRules";
 
 export type Cell = string | number | boolean | null;
 
@@ -59,6 +59,8 @@ export interface Verdict {
   plan?: string;
   /** Plan-graded missions: what was wrong with the plan (rows were right). */
   planProblems?: string[];
+  /** Missions graded on work done: what the player's final query actually read. */
+  work?: { examined: number; buffers: number };
   /** Set when the visible data matched but the hidden test case did not. */
   hidden?: { expected: ResultSet | null; actual: ResultSet | null };
 }
@@ -185,6 +187,11 @@ export async function runScript(db: Db, sql: string, dialect: Dialect): Promise<
   }
 }
 
+function isReadOnly(sql: string): boolean {
+  const lead = tokenize(sql)[0]?.u;
+  return (lead === "SELECT" || lead === "WITH") && !isDirty(sql);
+}
+
 /** Run a mission attempt from a clean database: setup, player SQL, then the check query. */
 async function runMission(db: Db, m: Mission, sql: string, dialect: Dialect): Promise<{ run: RunResult; observed: ResultSet | null; planTree?: PlanNode; planText?: string }> {
   await ensureClean(db);
@@ -203,7 +210,10 @@ async function runMission(db: Db, m: Mission, sql: string, dialect: Dialect): Pr
     if (target) {
       try {
         await db.exec("ANALYZE");
-        const j = await db.query<{ "QUERY PLAN": { Plan: PlanNode }[] }>(`EXPLAIN (FORMAT JSON) ${target}`);
+        // ANALYZE executes the statement, so only a read-only one is ever measured this way
+        const measure = needsRun(m.plan) && isReadOnly(target);
+        const options = measure ? "ANALYZE, BUFFERS, FORMAT JSON" : "FORMAT JSON";
+        const j = await db.query<{ "QUERY PLAN": { Plan: PlanNode }[] }>(`EXPLAIN (${options}) ${target}`);
         planTree = j.rows[0]["QUERY PLAN"][0].Plan;
         const t = await db.query<{ "QUERY PLAN": string }>(`EXPLAIN ${target}`);
         planText = t.rows.map((r) => r["QUERY PLAN"]).join("\n");
@@ -279,15 +289,16 @@ export async function evaluate(db: Db, m: Mission, sql: string, dialect: Dialect
   if (!run.ok) return { run, correct: false, expected: expected ?? undefined };
 
   const cmp = compareResults(expected, observed, !!m.ordered);
+  const work = m.plan && needsRun(m.plan) && planTree?.["Actual Loops"] !== undefined ? { examined: rowsExamined(planTree), buffers: buffersTouched(planTree) } : undefined;
   if (cmp.ok && m.plan) {
     const pv = planTree ? checkPlan(planTree, m.plan) : { ok: false, problems: ["There is no query plan to inspect: end your script with the SELECT the task asks for."] };
     if (!pv.ok) {
-      return { run, correct: false, reason: `Right rows, wrong plan. ${m.plan.why} ${pv.problems.join(" ")}`, expected: expected ?? undefined, plan: planText, planProblems: pv.problems };
+      return { run, correct: false, reason: `Right rows, wrong plan. ${m.plan.why} ${pv.problems.join(" ")}`, expected: expected ?? undefined, plan: planText, planProblems: pv.problems, work };
     }
   }
   if (cmp.ok && m.hidden) {
     const h = await hiddenCase(db, m, run.executed, dialect);
-    if (!h.ok) return { run, correct: false, reason: h.reason, expected: expected ?? undefined, hidden: { expected: h.expected, actual: h.actual } };
+    if (!h.ok) return { run, correct: false, reason: h.reason, work, expected: expected ?? undefined, hidden: { expected: h.expected, actual: h.actual } };
   }
   let cost: Verdict["cost"];
   let plan: string | undefined;
@@ -298,7 +309,7 @@ export async function evaluate(db: Db, m: Mission, sql: string, dialect: Dialect
     if (mine && ref) cost = { player: mine.cost, reference: ref.cost };
     plan = mine?.text;
   }
-  return { run, correct: cmp.ok, reason: cmp.reason, expected: expected ?? undefined, cost, plan };
+  return { run, correct: cmp.ok, reason: cmp.reason, expected: expected ?? undefined, cost, plan, work };
 }
 
 /* ------------------------------------------------------------- comparison */

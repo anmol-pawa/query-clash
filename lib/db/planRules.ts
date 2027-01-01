@@ -10,6 +10,13 @@ export interface PlanNode {
   "Index Name"?: string;
   "Total Cost"?: number;
   "Plan Rows"?: number;
+  /** The four below are only present with `EXPLAIN (ANALYZE, BUFFERS)`; row counts are averages per loop. */
+  "Actual Rows"?: number;
+  "Actual Loops"?: number;
+  "Rows Removed by Filter"?: number;
+  "Rows Removed by Index Recheck"?: number;
+  "Shared Hit Blocks"?: number;
+  "Shared Read Blocks"?: number;
   Plans?: PlanNode[];
 }
 
@@ -32,6 +39,10 @@ export interface PlanRule {
   require?: PlanPattern[];
   /** The plan's total cost must stay at or below this. */
   maxCost?: number;
+  /** The query may fetch at most this many table rows when actually run (see `rowsExamined`). */
+  maxExamined?: number;
+  /** The query may touch at most this many 8 kB buffers (hit + read) when actually run. */
+  maxBuffers?: number;
   /** Shown to the player when the rows are right but the plan is not. */
   why: string;
 }
@@ -66,6 +77,29 @@ export interface PlanVerdict {
   problems: string[];
 }
 
+/**
+ * Table rows a run fetched: every scan of a table, times its loops, including rows it then threw away.
+ * PostgreSQL reports per-loop averages, so this is a close count rather than an exact one for looped nodes.
+ * Index entries skipped inside an index are not rows and are not counted: `buffersTouched` catches those.
+ */
+export function rowsExamined(root: PlanNode): number {
+  let total = 0;
+  for (const n of flattenPlan(root)) {
+    if (!n["Relation Name"] || !n["Node Type"].endsWith("Scan")) continue;
+    const perLoop = (n["Actual Rows"] ?? 0) + (n["Rows Removed by Filter"] ?? 0) + (n["Rows Removed by Index Recheck"] ?? 0);
+    total += perLoop * (n["Actual Loops"] ?? 0);
+  }
+  return Math.round(total);
+}
+
+/** Shared buffers (8 kB pages) the whole run touched; the root node's counters include its children. */
+export function buffersTouched(root: PlanNode): number {
+  return (root["Shared Hit Blocks"] ?? 0) + (root["Shared Read Blocks"] ?? 0);
+}
+
+/** True when a rule can only be graded by running the query. */
+export const needsRun = (rule: PlanRule) => rule.maxExamined !== undefined || rule.maxBuffers !== undefined;
+
 /** Check a plan tree against a rule. */
 export function checkPlan(root: PlanNode, rule: PlanRule): PlanVerdict {
   const nodes = flattenPlan(root);
@@ -79,6 +113,20 @@ export function checkPlan(root: PlanNode, rule: PlanRule): PlanVerdict {
   const cost = root["Total Cost"];
   if (rule.maxCost !== undefined && cost !== undefined && cost > rule.maxCost) {
     problems.push(`Plan cost ${Math.round(cost)} is above the limit of ${rule.maxCost}.`);
+  }
+  if (needsRun(rule)) {
+    if (root["Actual Loops"] === undefined) {
+      problems.push("The query was not run, so its work could not be measured: end your script with a plain SELECT.");
+    } else {
+      const examined = rowsExamined(root);
+      const buffers = buffersTouched(root);
+      if (rule.maxExamined !== undefined && examined > rule.maxExamined) {
+        problems.push(`It examined ${examined} table rows; the limit is ${rule.maxExamined}.`);
+      }
+      if (rule.maxBuffers !== undefined && buffers > rule.maxBuffers) {
+        problems.push(`It touched ${buffers} buffers (8 kB pages); the limit is ${rule.maxBuffers}.`);
+      }
+    }
   }
   return { ok: problems.length === 0, problems };
 }

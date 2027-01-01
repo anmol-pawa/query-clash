@@ -254,7 +254,7 @@ Each chapter is three or four boxes: (a) 5-6 missions with hidden edge-case data
   - [x] L2c. (done: `ledger` and `events` cases; row layouts, including jsonb, matched against PGlite.) Two more cases: payments ledger and product analytics events.
   - [x] L2d. (done: `flashsale` and `leaderboard` cases, `rowWritesPerSecond`, `save.cases`; 8 case files in total.) Two more cases: flash-sale inventory and leaderboard; remember a solved case in the save (migrate, never wipe).
 - [ ] L3. Query-performance lab: "make it fast" missions over generated datasets, graded by plan shape and rows examined (builds on J3a).
-  - [ ] L3a. Engine: grade by rows examined and buffers from `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` on top of J3a's plan-shape rules, with pure helpers and good/bad tests.
+  - [x] L3a. (done: `rowsExamined` / `buffersTouched` and `maxExamined` / `maxBuffers` in `lib/db/planRules.ts`, `EXPLAIN (ANALYZE, BUFFERS)` for read-only final statements, `Verdict.work`, `tests/rowsExamined.test.ts`.)
   - [ ] L3b. `/tune` "Performance Lab": 5 missions that start from a slow but correct query over a generated dataset, showing rows examined before and after; progress in the save, menu card.
   - [ ] L3c. Five more lab missions (join order with a missing FK index, anti-join, `ORDER BY ... LIMIT` over a join, pre-filter before aggregation, leading-wildcard search), same tests.
 - [ ] L4. Communication layer in the Loop: before the SQL round the player chooses the approach, states complexity and edge cases (structured prompts), scored on the four loop dimensions (problem solving, coding, verification, communication) like real rubrics.
