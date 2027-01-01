@@ -5,7 +5,7 @@ import { SqlEditor, SqlEditorHandle } from "@/components/battle/SqlEditor";
 import { Button, Chip, DIALECT_COLOR, DialectToggle, NavLink, RichText } from "@/components/ui/kit";
 import type { Mission } from "@/content/types";
 import { sfx } from "@/game/audio/synth";
-import type { ResultSet } from "@/lib/db/engine";
+import type { ResultSet, Verdict } from "@/lib/db/engine";
 import { sqlClient, useDbStatus } from "@/lib/db/client";
 import { createTables, firstUnfixed } from "@/lib/fix";
 import { updateSave, useSave } from "@/lib/save";
@@ -25,11 +25,15 @@ export interface MissionDeskProps {
   testPrefix: string;
   /** Tickets whose code only runs on PostgreSQL: no dialect toggle. */
   postgresOnly?: boolean;
+  /** Performance tickets: measure the starter query and show rows examined and buffers, before and after. */
+  showWork?: boolean;
   /** Extra content inside the win card. */
   winExtra?: (m: Mission) => ReactNode;
 }
 
-export function MissionDesk({ title, accent, missions: FIX_MISSIONS, field, xp, noun, taskLabel, resetLabel, winText, testPrefix, postgresOnly, winExtra }: MissionDeskProps) {
+const describeWork = (w: NonNullable<Verdict["work"]>) => `${w.examined.toLocaleString("en-US")} rows examined, ${w.buffers.toLocaleString("en-US")} buffers`;
+
+export function MissionDesk({ title, accent, missions: FIX_MISSIONS, field, xp, noun, taskLabel, resetLabel, winText, testPrefix, postgresOnly, showWork, winExtra }: MissionDeskProps) {
   const save = useSave();
   const doneIds: string[] = save[field];
   const IDS = FIX_MISSIONS.map((m) => m.id);
@@ -42,6 +46,9 @@ export function MissionDesk({ title, accent, missions: FIX_MISSIONS, field, xp, 
   const [expected, setExpected] = useState<ResultSet | null | undefined>(undefined);
   const [hints, setHints] = useState(0);
   const [running, setRunning] = useState(false);
+  const [plan, setPlan] = useState<string | undefined>(undefined);
+  const [work, setWork] = useState<Verdict["work"]>(undefined);
+  const [baseline, setBaseline] = useState<{ key: string; work: Verdict["work"] } | null>(null);
   const editor = useRef<SqlEditorHandle>(null);
   const m = FIX_MISSIONS[idx];
   const done = doneIds.includes(m.id);
@@ -67,11 +74,27 @@ export function MissionDesk({ title, accent, missions: FIX_MISSIONS, field, xp, 
     };
   }, [m.id, dialect, status]);
 
+  const baselineKey = `${m.id}:${dialect}`;
+  useEffect(() => {
+    const starter = m.starter?.[dialect];
+    if (!showWork || !starter || status !== "ready") return;
+    let live = true;
+    sqlClient()
+      .evaluate(m.id, starter, dialect)
+      .then((v) => live && setBaseline({ key: baselineKey, work: v.work }));
+    return () => {
+      live = false;
+    };
+  }, [showWork, m, dialect, status, baselineKey]);
+  const before = baseline?.key === baselineKey ? baseline.work : undefined;
+
   function pick(i: number, d = dialect) {
     setIdx(i);
     setSql(FIX_MISSIONS[i].starter?.[d] ?? "");
     setFeedback(null);
     setHints(0);
+    setPlan(undefined);
+    setWork(undefined);
     setExpected(undefined);
     setTab("result");
   }
@@ -81,6 +104,8 @@ export function MissionDesk({ title, accent, missions: FIX_MISSIONS, field, xp, 
     setRunning(true);
     const v = await sqlClient().evaluate(m.id, sql, dialect);
     setFeedback({ run: v.run, reason: v.reason, correct: v.correct });
+    setPlan(v.plan);
+    setWork(v.work);
     setTab(v.run.ok && v.correct ? "result" : "tutor");
     if (v.correct) {
       sfx.click();
@@ -136,6 +161,17 @@ export function MissionDesk({ title, accent, missions: FIX_MISSIONS, field, xp, 
           <p className="mt-3 text-sm leading-relaxed text-white/85" data-testid={`${testPrefix}-task`}>
             <RichText text={m.task} />
           </p>
+          {showWork && m.plan && (
+            <div className="mt-4 rounded-lg border border-white/10 bg-white/[0.03] p-2 text-xs text-white/75" data-testid={`${testPrefix}-budget`}>
+              <div>Slow query: {before ? describeWork(before) : "measuring…"}</div>
+              <div className="mt-1 text-white/90">
+                Budget: at most {m.plan.maxExamined?.toLocaleString("en-US")} rows examined
+                {m.plan.maxBuffers !== undefined && ` and ${m.plan.maxBuffers} buffers`}
+              </div>
+              {work && <div className="mt-1 text-[var(--accent)]">Your last run: {describeWork(work)}</div>}
+              <div className="mt-1 text-[10px] text-white/40">Measured by PostgreSQL. A buffer is an 8 kB page.</div>
+            </div>
+          )}
           <div className="mt-4 text-[10px] font-bold uppercase tracking-[0.25em] text-white/35">Tables</div>
           <div className="mt-1 flex flex-col gap-1 font-mono text-[11px] text-white/60">
             {schema.map((t) => (
@@ -171,6 +207,11 @@ export function MissionDesk({ title, accent, missions: FIX_MISSIONS, field, xp, 
           {feedback?.correct && (
             <div className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm" data-testid={`${testPrefix}-win`}>
               ✅ {winText}
+              {showWork && work && before && (
+                <div className="mt-1" data-testid={`${testPrefix}-work`}>
+                  Rows examined: {before.examined.toLocaleString("en-US")} → {work.examined.toLocaleString("en-US")}
+                </div>
+              )}
               {winExtra?.(m)}
               <div className="mt-2 flex flex-wrap gap-2">
                 {idx + 1 < FIX_MISSIONS.length && (
@@ -186,7 +227,7 @@ export function MissionDesk({ title, accent, missions: FIX_MISSIONS, field, xp, 
           )}
         </section>
         <section className="panel flex min-h-[320px] flex-col p-4">
-          <ResultPanel tab={tab} setTab={setTab} feedback={feedback} expected={expected} scouted={true} scoutCost={0} canScout={false} dialect={dialect} sql={sql} />
+          <ResultPanel tab={tab} setTab={setTab} feedback={feedback} expected={expected} scouted={true} scoutCost={0} canScout={false} dialect={dialect} sql={sql} plan={plan} />
         </section>
       </div>
     </main>

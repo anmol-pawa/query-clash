@@ -1250,3 +1250,13 @@ Each hourly routine run appends an entry: date (IST), task, what changed, how it
 - Verified: lint (one old warning in `tests/schemaDesign.test.ts`), typecheck, 1196 tests, build, build:pages. PGlite tests cover one-unit-per-customer and no oversell (single session, not concurrent), lost HOT updates once `available` is indexed, score table and index sizes, a top-100 plan without a sort, and a resent match report. Playwright on the static export at 1280x900 and iPhone 14: both new cases 8/8, the solved count survives a reload, no console errors, no horizontal overflow; screenshots inspected.
 - Known gaps: partial answers are not saved, only solved cases. No concurrent-session test (PGlite has one session). Sizes leave out WAL, dead tuples and replicas.
 - Next: L3 (query-performance lab; split it into run-sized sub-boxes first).
+
+## 2027-01-02 - L3a + L3b: rows-examined grading and the Performance Lab
+
+- Hygiene: lock taken; no unmerged work branches (only the Dependabot branch, open PR #1, and `gh-pages`). `add_repo` was not available; the repo was already cloned. L3 split into L3a-L3c.
+- L3a: plan missions can cap rows examined and 8 kB buffers, measured with `EXPLAIN (ANALYZE, BUFFERS)` on PGlite (PostgreSQL 18.3). Only a read-only final statement is executed for measuring.
+- L3b: `/tune`, five slow-but-correct queries over 30-40k row datasets. The page shows the slow query's work, the budget and the player's last run, plus the plan.
+- The database worker now handles one request at a time, so measuring the slow query cannot interleave with a run.
+- Verified: lint (one old warning in `tests/schemaDesign.test.ts`), typecheck, 1224 tests, build, build:pages. Each starter gives the right rows and fails on work, each fix passes in both dialects on hidden data, and half fixes and answer-copying tables fail. Playwright on the static export at 1280x900 and iPhone 14: one failed and two solved tickets, no console errors, no horizontal overflow; screenshots inspected.
+- Known gaps: work is measured on PostgreSQL only (Oracle forms are checked for rows through the translator, not run on Oracle). Looped plan nodes are per-loop averages, so row counts there are close rather than exact. Buffers are graded only on `lab-cast` and `lab-queue`. The home page blurb still says "twelve bosses" although there are 16.
+- Next: L3c (five more lab missions).

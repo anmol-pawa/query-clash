@@ -8,6 +8,7 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { ALL_MISSIONS } from "@/content/chapters";
 import { FIX_MISSIONS } from "@/content/chapters/fix";
+import { LAB_MISSIONS } from "@/content/chapters/lab";
 import { PRACTICE_MISSIONS } from "@/content/chapters/practice";
 import { DIALECT_MISSIONS } from "@/content/chapters/dialects";
 import { PLPGSQL_MISSIONS } from "@/content/chapters/plpgsql";
@@ -43,13 +44,19 @@ ready.then(
 );
 
 function mission(id: string) {
-  const m = ALL_MISSIONS.find((x) => x.id === id) ?? FIX_MISSIONS.find((x) => x.id === id) ?? PRACTICE_MISSIONS.find((x) => x.id === id) ?? DIALECT_MISSIONS.find((x) => x.id === id) ?? PLPGSQL_MISSIONS.find((x) => x.id === id) ?? SQL_MISSIONS.find((x) => x.id === id);
+  const m = ALL_MISSIONS.find((x) => x.id === id) ?? FIX_MISSIONS.find((x) => x.id === id) ?? PRACTICE_MISSIONS.find((x) => x.id === id) ?? DIALECT_MISSIONS.find((x) => x.id === id) ?? PLPGSQL_MISSIONS.find((x) => x.id === id) ?? LAB_MISSIONS.find((x) => x.id === id) ?? SQL_MISSIONS.find((x) => x.id === id);
   if (!m) throw new Error(`Unknown mission ${id}`);
   return m;
 }
 
-self.onmessage = async (ev: MessageEvent<Envelope>) => {
-  const { id, req } = ev.data;
+// One database, one request at a time: a mission attempt creates its tables, runs and rolls back in several steps.
+let queue: Promise<unknown> = Promise.resolve();
+
+self.onmessage = (ev: MessageEvent<Envelope>) => {
+  queue = queue.then(() => handle(ev.data));
+};
+
+async function handle({ id, req }: Envelope) {
   let reply: Reply;
   try {
     const db = await ready;
@@ -80,4 +87,4 @@ self.onmessage = async (ev: MessageEvent<Envelope>) => {
     reply = { id, ok: false, error: e instanceof Error ? e.message : String(e) };
   }
   self.postMessage(reply);
-};
+}

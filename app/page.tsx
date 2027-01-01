@@ -13,6 +13,7 @@ import { caughtCount } from "@/game/engine/querydex";
 import { FIX_MISSIONS } from "@/content/chapters/fix";
 import { PRACTICE_MISSIONS } from "@/content/chapters/practice";
 import { DIALECT_MISSIONS } from "@/content/chapters/dialects";
+import { LAB_MISSIONS } from "@/content/chapters/lab";
 import { PLPGSQL_MISSIONS } from "@/content/chapters/plpgsql";
 import { SpriteCanvas } from "@/components/sprites/SpriteCanvas";
 import { starterSprite, starterStageOf } from "@/game/sprites/roster";
@@ -31,6 +32,7 @@ const INTERVIEW_IDS = new Set(QUESTIONS.map((q) => q.id));
 const PRACTICE_IDS = new Set(PRACTICE_MISSIONS.map((m) => m.id));
 const DIALECT_IDS = new Set(DIALECT_MISSIONS.map((m) => m.id));
 const PLPGSQL_IDS = new Set(PLPGSQL_MISSIONS.map((m) => m.id));
+const LAB_IDS = new Set(LAB_MISSIONS.map((m) => m.id));
 const FIX_IDS = new Set(FIX_MISSIONS.map((m) => m.id));
 
 export default function Home() {
@@ -56,6 +58,7 @@ export default function Home() {
     { href: "/fix", title: "Fix the Query", sub: `${save.fixed.filter((id) => FIX_IDS.has(id)).length}/${FIX_MISSIONS.length} bugs squashed`, color: "#f43f5e", glyph: "🛠" },
     { href: "/practice", title: "Practice Desk", sub: `${save.solved.filter((id) => PRACTICE_IDS.has(id)).length}/${PRACTICE_MISSIONS.length} tickets solved`, color: "#38bdf8", glyph: "🎫" },
     { href: "/dialects", title: "Dialect Dojo", sub: `${save.solved.filter((id) => DIALECT_IDS.has(id)).length}/${DIALECT_MISSIONS.length} PostgreSQL and Oracle pairs`, color: "#f87171", glyph: "⇄" },
+    { href: "/tune", title: "Performance Lab", sub: `${save.solved.filter((id) => LAB_IDS.has(id)).length}/${LAB_MISSIONS.length} slow queries made fast`, color: "#fbbf24", glyph: "⏱" },
     { href: "/sandbox", title: "Sandbox", sub: "Free SQL playground", color: "#60a5fa", glyph: "⌨" },
     { href: "/procedures", title: "Stored Code Lab", sub: `${save.solved.filter((id) => PLPGSQL_IDS.has(id)).length}/${PLPGSQL_MISSIONS.length} functions, triggers and cursors in PL/pgSQL`, color: "#4ade80", glyph: "ƒ" },
     { href: "/codex", title: "Codex", sub: `${save.codex.length}/${CODEX.length} entries unlocked: definitions, both dialects, enterprise use, quizzes`, color: "#a78bfa", glyph: "📖", wide: true },
